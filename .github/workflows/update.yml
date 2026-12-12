@@ -1,0 +1,117 @@
+name: Update trackers
+
+# Scheduled runs are in UTC and can start late. Each league is scheduled at both possible UTC hours (Chicago is UTC-5 in
+# summer, UTC-6 in winter) and tools/schedule_gate.py drops the slot that is not 6-7 AM Chicago time.
+# Chicago 6:00 NBA daily | 6:15 college basketball daily (Dec 28 - Mar 14) | 6:30 NFL Sun/Mon/Tue/Fri | 6:45 college football Fri/Sat
+on:
+  schedule:
+    - cron: "0 11 * * *"
+    - cron: "0 12 * * *"
+    - cron: "15 11 * * *"
+    - cron: "15 12 * * *"
+    - cron: "30 11 * * 0,1,2,5"
+    - cron: "30 12 * * 0,1,2,5"
+    - cron: "45 11 * * 5,6"
+    - cron: "45 12 * * 5,6"
+  workflow_dispatch:
+    inputs:
+      league:
+        description: League to update
+        type: choice
+        default: all
+        options: [all, nba, nfl, cfb, cbb]
+      publish_anyway:
+        description: Publish even if fewer than 2 games today (also on a Friday or with small samples)
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ["site/**"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+# Never two runs at once, so two runs never commit at the same time.
+concurrency:
+  group: tracker-update
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.gate.outputs.matrix }}
+      any: ${{ steps.gate.outputs.any }}
+      deploy: ${{ steps.gate.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - id: gate
+        run: python tools/schedule_gate.py --event "${{ github.event_name }}" --schedule "${{ github.event.schedule }}" --league "${{ inputs.league || 'all' }}"
+
+  update:
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false            # one league failing never blocks the others
+      max-parallel: 1             # leagues run one after another, so each commit lands on the latest main
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      FORCE: ${{ inputs.publish_anyway && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run tracker (logs new games, builds tables)
+        id: tracker
+        env:
+          TRACKER_LEAGUE: ${{ matrix.tracker_league }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          extra=""
+          if [ "$FORCE" = "true" ]; then extra="--min-slate 0"; fi
+          python ${{ matrix.script }} --no-sheets $extra
+      - name: Export site data (skipped by the slate and sample-size gates unless forced)
+        run: |
+          extra=""
+          if [ "$FORCE" = "true" ]; then extra="--force"; fi
+          python tools/export_site_data.py --league ${{ matrix.league }} $extra
+      - name: Commit new data
+        if: always() && steps.tracker.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- "${{ matrix.data }}" "site/data/${{ matrix.league }}"
+          if git diff --cached --quiet; then echo "No new data, nothing to commit."; exit 0; fi
+          git commit -m "data: ${{ matrix.league }} $(TZ=America/Chicago date +%Y-%m-%d)"
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep $((i * 5))
+          done
+          echo "Could not push after 5 tries" >&2; exit 1
+
+  deploy:
+    needs: [plan, update]
+    # Runs even when a league failed: the site then serves whatever data was last committed.
+    if: always() && !cancelled() && needs.plan.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: deployment
+        uses: actions/deploy-pages@v4

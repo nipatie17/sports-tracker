@@ -1,0 +1,8 @@
+output/
+**/data/raw/
+__pycache__/
+*.xlsx
+.venv/
+*.log
+*.rc
+.claude/
