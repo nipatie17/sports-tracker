@@ -61,6 +61,8 @@ def _norm(path):
         return d
     if path.name == "prop_data.json":
         d = json.loads(path.read_text(encoding="utf-8")); d.pop("stamp", None); return d
+    if path.name == "dashboard.json":       # holds "Last updated" and "Built ..." run times
+        return re.sub(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2} [A-Z]{3,4}", "<time>", path.read_text(encoding="utf-8"))
     return path.read_bytes()
 
 

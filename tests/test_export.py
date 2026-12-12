@@ -64,9 +64,12 @@ class NoChange(unittest.TestCase):
             def stamp(u, note):
                 (src / "last_run.json").write_text(json.dumps({"status": "sheet_updated", "meta": {"updated": u, "upcoming_note": note}}))
                 (src / "prop_data.json").write_text(json.dumps({"rows": [], "W": 10, "stamp": u, "league": "nba"}))
+            def dash(u): (src / "dashboard.csv").write_text(f"Title,\nLast updated,{u}\nUpcoming,Built {u}. Players\n", encoding="utf-8")
+            dash("2026-12-11 06:00 CST")
             stamp("2026-12-11 06:00 CST", "Fri — 3 games. Built 2026-12-11 06:00 CST. Players: x")
             ex.export_league("nba", src, dest, log=lambda m: None)
             before = (dest / "meta.json").read_text(encoding="utf-8")
+            dash("2026-12-11 07:05 CST")
             stamp("2026-12-11 07:05 CST", "Fri — 3 games. Built 2026-12-11 07:05 CST. Players: x")
             ex.export_league("nba", src, dest, log=lambda m: None)
             self.assertEqual((dest / "meta.json").read_text(encoding="utf-8"), before)
