@@ -13,8 +13,8 @@ from zoneinfo import ZoneInfo
 
 CT = ZoneInfo("America/Chicago")
 LEAGUES = {
-    "nba": dict(minute=0,  days={0, 1, 2, 3, 4, 5, 6}, window=(None, dt.date(2027, 4, 19)),  script="nba_tracker/tracker.py", env="",    data="nba_tracker/data"),
-    "nfl": dict(minute=30, days={6, 0, 1, 4},          window=(None, dt.date(2027, 1, 12)),  script="nfl_tracker/tracker.py", env="",    data="nfl_tracker/data"),
+    "nba": dict(minute=0,  days={0, 1, 2, 3, 4, 5, 6}, window=(None, dt.date(2027, 4, 19)),  script="nba_tracker/tracker.py", env="nba", data="nba_tracker/data"),
+    "nfl": dict(minute=30, days={6, 0, 1, 4},          window=(None, dt.date(2027, 1, 12)),  script="nfl_tracker/tracker.py", env="nfl", data="nfl_tracker/data"),
     "cfb": dict(minute=45, days={4, 5},                window=(None, None),                  script="nfl_tracker/tracker.py", env="cfb", data="nfl_tracker/cfb/data"),
     "cbb": dict(minute=15, days={0, 1, 2, 3, 4, 5, 6}, window=(dt.date(2026, 12, 28), dt.date(2027, 3, 14)), script="nba_tracker/tracker.py", env="cbb", data="nba_tracker/cbb/data"),
 }   # days: Python weekday numbers (Mon=0 ... Sun=6), America/Chicago

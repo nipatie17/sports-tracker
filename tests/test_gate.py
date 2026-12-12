@@ -24,6 +24,9 @@ class Gate(unittest.TestCase):
         self.assertEqual(leagues("schedule", "15 12 * * *", now=at(2027, 3, 15, 6)), [])
         self.assertEqual(leagues("schedule", "0 12 * * *", now=at(2027, 4, 20, 6)), [])
 
+    def test_every_league_sets_a_profile_name(self):    # an empty TRACKER_LEAGUE breaks the scripts (KeyError '')
+        for e in g.decide("workflow_dispatch", league="all")[0]: self.assertIn(e["tracker_league"], ("nba", "nfl", "cfb", "cbb"))
+
     def test_manual_and_push(self):
         self.assertEqual(leagues("workflow_dispatch", league="all"), ["nba", "nfl", "cfb", "cbb"])
         self.assertEqual(leagues("workflow_dispatch", league="cfb"), ["cfb"])
