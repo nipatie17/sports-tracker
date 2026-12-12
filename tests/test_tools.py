@@ -129,6 +129,9 @@ class Rules(unittest.TestCase):
 
     def test_tatum_spot_check(self):
         r = next(x for x in self.pd["rows"] if x["player"] == "Jayson Tatum" and x["team"] == "BOS")
+        # the brief's figures are for games through Dec 10, 2026 (22 games). Values are newest first and the data keeps
+        # growing, so look only at the oldest 22.
+        r["blocks"] = [v[-22:] for v in r["blocks"]]
         leg = js("slipLeg", self.pd, r["id"], "Pts+Reb", "22.5", "O/U")
         self.assertEqual((leg["ov"], leg["n"], leg["ov10"], leg["n10"]), (21, 22, 10, 10))
         self.assertEqual(leg["better"], "Over")

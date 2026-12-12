@@ -13,7 +13,7 @@ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=nu
 const cache={};
 let tabs=[],current=null;
 
-async function getJSON(f){if(!cache[f]){const r=await fetch(BASE+f);if(!r.ok)throw new Error(f+" "+r.status);cache[f]=await r.json()}return cache[f]}
+async function getJSON(f){if(!cache[f]){const r=await fetch(BASE+f,{cache:"no-cache"});if(!r.ok)throw new Error(f+" "+r.status);cache[f]=await r.json()}return cache[f]}
 const pretty=n=>NAMES[n]||n.replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
 
 async function init(){
@@ -105,5 +105,12 @@ function renderTable(root,name,data){
   let timer;inp.oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{q=inp.value;apply()},120)};
   apply();
 }
+let loadedAt=null;
+async function latest(){const r=await fetch(BASE+"meta.json",{cache:"no-store"});return r.ok?((await r.json()).meta||{}).updated:null}
+latest().then(u=>loadedAt=u).catch(()=>{});
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState!=="visible"||!loadedAt)return;
+  latest().then(u=>{if(u&&u!==loadedAt)location.reload()}).catch(()=>{});
+});
 init();
 })();
