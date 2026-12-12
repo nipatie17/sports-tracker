@@ -76,6 +76,7 @@ jobs:
         env:
           TRACKER_LEAGUE: ${{ matrix.tracker_league }}
           PYTHONIOENCODING: utf-8
+          PYTHONHASHSEED: "0"      # fixed hash seed: rows that tie in a table keep the same order on every run, so a re-run with no new games changes no file
         run: |
           extra=""
           if [ "$FORCE" = "true" ]; then extra="--min-slate 0"; fi
