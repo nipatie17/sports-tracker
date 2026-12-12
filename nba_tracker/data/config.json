@@ -1,16 +1,3 @@
 {
- "dropped_categories": {
-  "3PM": {
-   "date": "2026-11-05",
-   "max_score": 71.7,
-   "qualified_players": 118,
-   "reason": "no qualified player at or above 80 consistency"
-  },
-  "AST": {
-   "date": "2026-11-06",
-   "max_score": 79.6,
-   "qualified_players": 100,
-   "reason": "no qualified player at or above 80 consistency"
-  }
- }
+ "dropped_categories": {}
 }

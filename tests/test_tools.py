@@ -120,6 +120,13 @@ class Rules(unittest.TestCase):
         self.assertEqual(back["nba"], all_["nba"])
         with self.assertRaises(Exception): js("parseImport", "{}")
 
+    def test_nba_has_threes_made_category(self):
+        self.assertEqual([c[0] for c in self.pd["cats"]][-1], "3PM")
+        r = next(x for x in self.pd["rows"] if x["player"] == "Stephen Curry")
+        self.assertEqual(len(r["blocks"]), 8)
+        leg = js("slipLeg", self.pd, r["id"], "3PM", "2.5", "O/U")
+        self.assertGreater(leg["n"], 0)
+
     def test_tatum_spot_check(self):
         r = next(x for x in self.pd["rows"] if x["player"] == "Jayson Tatum" and x["team"] == "BOS")
         leg = js("slipLeg", self.pd, r["id"], "Pts+Reb", "22.5", "O/U")

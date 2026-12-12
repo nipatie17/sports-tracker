@@ -1236,7 +1236,7 @@ def highlight_specs(order):
 PT_VERSION = "v2"
 PT_CFG = {
     "nba": dict(sport="bb", cats=[("Points", "pts", "PTS"), ("Rebounds", "reb", "REB"), ("Assists", "ast", "AST"), ("PRA", "pra", "PRA"),
-                                  ("Pts+Reb", "pr", "P+R"), ("Pts+Ast", "pa", "P+A"), ("Ast+Reb", "ra", "A+R")],
+                                  ("Pts+Reb", "pr", "P+R"), ("Pts+Ast", "pa", "P+A"), ("Ast+Reb", "ra", "A+R"), ("3PM", "tpm", "3PM")],
                 picks=8, legs=10, wmax=82, blowout=10.0, recent=5, gap=3),
     "nfl": dict(sport="fb", cats=[("Receiving", "rec_yds", "REC"), ("Passing", "pass_yds", "PASS"), ("Rushing", "rush_yds", "RUSH"),
                                   ("Rush+Rec", "scrimmage_yds", "RUSH+REC"), ("Pass+Rush", "pass_rush_yds", "PASS+RUSH")],

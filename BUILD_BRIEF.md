@@ -85,16 +85,16 @@ repo/
 These are the owner's standing rules. Treat a violation of any of them as a bug.
 
 1. Do not change how any metric is calculated. Consistency scores, thresholds, key-player resets and notes come from the scripts as they are. Fix a script only when a run error requires it, and keep both profiles of each script working.
-2. Slate gate: the published site only refreshes on a day with 2 or more games that day (America/Chicago). On a smaller day the new games are still logged and committed, but the site keeps showing the previous publish. The scripts already report this as `status: "sheet_skipped"` in `last_run.json`.
-3. Sticky category rule (basketball): a category is dropped for the rest of the season the first time no qualified player reaches 80 consistency in it. The state lives in `nba_tracker/data/config.json`. Never reset, edit or regenerate that file; just commit whatever the script writes. 3PM and AST are already dropped for the NBA.
-4. Sample-size gate: nothing publishes for a league until every team has the minimum games (NBA 15, NFL 6, college football 6, college basketball 12). The scripts enforce this the same way as the slate gate.
+2. ~~Slate gate~~ **Retired by the owner on December 11, 2026.** The site refreshes on every run, on any day, whenever the data changed. The workflow always passes `--min-slate 0`, so a quiet day or a day with lineup news (trades, off-court injuries) still updates the site.
+3. ~~Sticky category rule~~ **Retired by the owner on December 11, 2026.** No category is ever dropped; 3PM and AST are back in play for the NBA. `evaluate_categories` in `nba_tracker/tracker.py` now keeps every category and `config.json` holds an empty `dropped_categories`. 3PM is also a Lines category.
+4. Sample-size gate (still in force): nothing publishes for a league until every team has the minimum games (NBA 15, NFL 6, college football 6, college basketball 12). The scripts enforce this the same way as the slate gate.
 5. Upcoming Players shows every player-category with a consistency score of 78 or higher, one row per qualifying category. A team with none gets a single line reading "No valid players" with N/A in the data columns. That line keeps its text and is greyed out (fill `#F0F0F0`, text `#8C8C8C`).
 6. Upcoming Players rows are colour-banded by game day and the header row stays visible while scrolling.
 7. Green highlight for consistency of 80 or higher appears on the player tables only (NBA Players; football Passing, Rushing, Receiving, Combo), never on Upcoming Players, and never on rows marked LOW SAMPLE.
 8. Key-player resets are expected behaviour, not errors. When a key starter is out for multiple games the script rebuilds that team's numbers from only the games without him, prints `key-player window: ... STATS RESET` lines, and fills Data Note columns. Show those notes; never hold a publish back because of a reset.
 9. Football combined stat: passing + rushing yards for quarterbacks, rushing + receiving yards for everyone else.
 10. Three-point attempts are not tracked as a category.
-11. Never run college football on a Friday unless the slate gate passes or the owner starts the run by hand.
+11. ~~No college football on a Friday~~ **Retired December 11, 2026** together with the slate gate (college football now runs daily through January 31, 2027).
 
 ### 5. Phases
 
@@ -133,7 +133,7 @@ Port the PROP TOOLS block to JavaScript that reads `prop_data.json`. The formula
 Lines
 
 - Lists every player in the league, grouped by team, with status and next game. No dropdowns or pre-filled values; the owner finds players with the search box.
-- For each category there is a number field for the line and an "Over Only" tick box. Categories: NBA has Points, Rebounds, Assists, PRA, Pts+Reb, Pts+Ast, Ast+Reb. NFL and college football have Receiving, Passing, Rushing, Rush+Rec, Pass+Rush.
+- For each category there is a number field for the line and an "Over Only" tick box. Categories: NBA has Points, Rebounds, Assists, PRA, Pts+Reb, Pts+Ast, Ast+Reb and 3PM (3PM added December 11, 2026). NFL and college football have Receiving, Passing, Rushing, Rush+Rec, Pass+Rush.
 - Entries are saved automatically in the browser (localStorage), keyed by league and player id, and survive data refreshes and roster changes.
 - A "Clear all lines" button erases every line number and leaves the Over Only boxes as they are. Ask for confirmation first.
 - A blank line means that player-category is ignored everywhere.
@@ -173,9 +173,9 @@ Ask the owner for the GitHub login at this point, create the repository, and add
 
 | League | Days | Time (America/Chicago) | Season window |
 |---|---|---|---|
-| NBA | Every day | 6:00 AM | through April 19, 2027 |
-| NFL | Sun, Mon, Tue, Fri | 6:30 AM | through January 12, 2027 |
-| College football | Fri, Sat | 6:45 AM | 2026 regular season and conference championships are complete; keep the job but expect it to skip |
+| NBA | Every day, plus 12:30 PM, 3:15 PM and 7:15 PM for injury reports (added December 11, 2026) | 6:00 AM | through April 19, 2027 |
+| NFL | Every day (was Sun/Mon/Tue/Fri) | 6:30 AM | through January 12, 2027 |
+| College football | Every day (was Fri/Sat) | 6:45 AM | through January 31, 2027 |
 | College basketball | Every day | 6:15 AM | December 28, 2026 through March 14, 2027; tables only |
 
 - GitHub schedules are in UTC and can start late at busy times, so do not rely on the exact minute. Handle daylight saving by scheduling both possible UTC hours and letting a first step exit unless the Chicago hour matches. Background: https://developer-service.blog/stop-paying-for-cron-running-scheduled-jobs-on-github-actions/

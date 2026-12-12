@@ -1,18 +1,27 @@
 name: Update trackers
 
-# Scheduled runs are in UTC and can start late. Each league is scheduled at both possible UTC hours (Chicago is UTC-5 in
-# summer, UTC-6 in winter) and tools/schedule_gate.py drops the slot that is not 6-7 AM Chicago time.
-# Chicago 6:00 NBA daily | 6:15 college basketball daily (Dec 28 - Mar 14) | 6:30 NFL Sun/Mon/Tue/Fri | 6:45 college football Fri/Sat
+# Scheduled runs are in UTC and can start late. Every slot is scheduled at both possible UTC hours (Chicago is UTC-5 in
+# summer, UTC-6 in winter) and tools/schedule_gate.py drops the one that is not at the right Chicago time.
+# Keep these cron lines in step with SLOTS in tools/schedule_gate.py (a test checks it).
+# Every league runs every day of its season. Chicago time:
+#   6:00 NBA | 6:15 college basketball | 6:30 NFL | 6:45 college football   (morning)
+#   12:30 PM, 3:15 PM, 7:15 PM NBA again, to pick up injury reports
 on:
   schedule:
     - cron: "0 11 * * *"
     - cron: "0 12 * * *"
     - cron: "15 11 * * *"
     - cron: "15 12 * * *"
-    - cron: "30 11 * * 0,1,2,5"
-    - cron: "30 12 * * 0,1,2,5"
-    - cron: "45 11 * * 5,6"
-    - cron: "45 12 * * 5,6"
+    - cron: "30 11 * * *"
+    - cron: "30 12 * * *"
+    - cron: "45 11 * * *"
+    - cron: "45 12 * * *"
+    - cron: "30 17 * * *"
+    - cron: "30 18 * * *"
+    - cron: "15 20 * * *"
+    - cron: "15 21 * * *"
+    - cron: "15 0 * * *"
+    - cron: "15 1 * * *"
   workflow_dispatch:
     inputs:
       league:
@@ -21,7 +30,7 @@ on:
         default: all
         options: [all, nba, nfl, cfb, cbb]
       publish_anyway:
-        description: Publish even if fewer than 2 games today (also on a Friday or with small samples)
+        description: Publish even if some team has too few games for the sample-size minimum
         type: boolean
         default: false
   push:
@@ -71,17 +80,15 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Run tracker (logs new games, builds tables)
+      - name: Run tracker (logs new games, builds tables; no slate gate)
         id: tracker
         env:
           TRACKER_LEAGUE: ${{ matrix.tracker_league }}
           PYTHONIOENCODING: utf-8
           PYTHONHASHSEED: "0"      # fixed hash seed: rows that tie in a table keep the same order on every run, so a re-run with no new games changes no file
         run: |
-          extra=""
-          if [ "$FORCE" = "true" ]; then extra="--min-slate 0"; fi
-          python ${{ matrix.script }} --no-sheets $extra
-      - name: Export site data (skipped by the slate and sample-size gates unless forced)
+          python ${{ matrix.script }} --no-sheets --min-slate 0
+      - name: Export site data (skipped by the sample-size gate unless forced)
         run: |
           extra=""
           if [ "$FORCE" = "true" ]; then extra="--force"; fi

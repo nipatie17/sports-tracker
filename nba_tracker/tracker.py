@@ -445,19 +445,9 @@ def pick_rows(cand, score_col, tie_cols, n=None):
 
 
 def evaluate_categories(players, cfg):
-    """Sticky rule: a category is dropped for the rest of the season the first time no qualified player reaches CONS_MIN in it."""
-    dropped = dict(cfg.get("dropped_categories", {}))
-    pool = qualified_pool(players)
-    for lab, (col, mn, avg_lab) in CATS.items():
-        if lab in dropped: continue
-        q = pool[pool[avg_lab] >= mn]
-        mx = q[cat_score_col(lab)].max() if len(q) else np.nan
-        if not (mx == mx) or mx < CONS_MIN:
-            dropped[lab] = dict(date=dt.datetime.now(TZ).strftime("%Y-%m-%d"), max_score=None if mx != mx else float(mx), qualified_players=int(len(q)),
-                                reason=f"no qualified player at or above {CONS_MIN:.0f} consistency")
-            print(f"  Category {lab} dropped for the season (max consistency {mx})")
-    cfg["dropped_categories"] = dropped
-    return [l for l in CATS if l not in dropped], dropped
+    """Owner decision (2026-12-11): the sticky drop rule is retired. Every category stays in play all season, including 3PM and AST."""
+    cfg["dropped_categories"] = {}
+    return list(CATS), {}
 
 
 def build_tables(games, pg, ast, unast):
@@ -953,7 +943,7 @@ README = [
     ["Pts CV", "Coefficient of variation = Std / Mean. Comparable across players with different scoring levels."],
     ["Consistency (0-100)", "100 − 100×CV, floored at 0, computed separately for each category (" + CAT_TXT + ") from per-game totals. PRA = points + rebounds + assists in the same game; PTS+REB, PTS+AST and AST+REB are the two-stat combos. 100 = identical every night; ~70 = typical starter; <50 = volatile. For threes it measures makes per game, not makes per attempt."],
     ["Best Category", "The category in which the player has their highest consistency score, among categories still in play where the player meets the volume minimum (" + ", ".join(f"{l} ≥{v[1]:g}" for l, v in CATS.items()) + " per game). The Upcoming Players tab lists every qualifying player-category score of 78+, so one player can have more than one row."],
-    ["Category rule", "A category is dropped for the rest of the season the first time no qualified player (≥50% of team games, ≥15 MPG, volume minimum) reaches 80 consistency in it. Categories in play / dropped are listed on this Dashboard."],
+    ["Category rule", "Every category stays in play all season (the earlier rule that dropped a category once no qualified player reached 80 consistency has been retired). Categories in play are listed on this Dashboard."],
     ["Defense Matchup", "Upcoming: OVER LEAN when both teams allow ≥4 ppg more than league average (two weak defenses); UNDER LEAN when both allow ≥4 ppg fewer (two strong defenses)."],
     ["% Within ±20%", "Share of games where the player scored within 20% of their own average."],
     ["Trend", "Slope of a straight line through the player's points by game number (positive = scoring is rising)."],
@@ -1101,7 +1091,7 @@ def cell(v):
 PT_VERSION = "v2"
 PT_CFG = {
     "nba": dict(sport="bb", cats=[("Points", "pts", "PTS"), ("Rebounds", "reb", "REB"), ("Assists", "ast", "AST"), ("PRA", "pra", "PRA"),
-                                  ("Pts+Reb", "pr", "P+R"), ("Pts+Ast", "pa", "P+A"), ("Ast+Reb", "ra", "A+R")],
+                                  ("Pts+Reb", "pr", "P+R"), ("Pts+Ast", "pa", "P+A"), ("Ast+Reb", "ra", "A+R"), ("3PM", "tpm", "3PM")],
                 picks=8, legs=10, wmax=82, blowout=10.0, recent=5, gap=3),
     "nfl": dict(sport="fb", cats=[("Receiving", "rec_yds", "REC"), ("Passing", "pass_yds", "PASS"), ("Rushing", "rush_yds", "RUSH"),
                                   ("Rush+Rec", "scrimmage_yds", "RUSH+REC"), ("Pass+Rush", "pass_rush_yds", "PASS+RUSH")],

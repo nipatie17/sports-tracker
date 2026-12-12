@@ -13,16 +13,16 @@ At the top of each league page, "Data as of ..." shows when the data was last re
 
 ## 2. What runs by itself
 
-GitHub runs an update every morning (Central time). Times can slip by up to an hour.
+GitHub runs updates by itself (Central time). Times can slip by up to an hour.
 
 | League | Days | Time |
 |---|---|---|
-| NBA | every day, through April 19, 2027 | 6:00 AM |
+| NBA | every day, through April 19, 2027 | 6:00 AM, plus 12:30 PM, 3:15 PM and 7:15 PM to catch injury reports |
 | College basketball | every day, December 28, 2026 to March 14, 2027 | 6:15 AM |
-| NFL | Sun, Mon, Tue, Fri, through January 12, 2027 | 6:30 AM |
-| College football | Fri, Sat | 6:45 AM (it will skip itself now that the regular season is over) |
+| NFL | every day, through January 12, 2027 | 6:30 AM |
+| College football | every day, through January 31, 2027 | 6:45 AM |
 
-Each run adds any newly finished games to the saved data. The site only refreshes when a day passes the checks below.
+Each run adds any newly finished games and refreshes the site whenever something changed: new games, a trade, an injury or a lineup change. A run where nothing changed leaves the site alone. NBA injury reports post at set deadlines but ESPN's feed is not on a fixed clock, so an injury can appear a little after the run that was meant to catch it. Use the **Update now** link (top right of each page) to push a refresh on demand.
 
 ## 3. Updating by hand
 
@@ -33,25 +33,21 @@ You can start an update yourself, for example to force a refresh on a day with o
 2. Tap **Update trackers** in the list on the left.
 3. Tap **Run workflow**.
 4. Pick the league (or `all`).
-5. Tick **Publish even if fewer than 2 games today** if you want the site refreshed on a small day. Leave it unticked for a normal run.
+5. Tick **Publish even if some team has too few games** only if you want a refresh before every team has played the minimum number of games (see below). Leave it unticked for a normal run.
 6. Tap the green **Run workflow** button.
 
-The GitHub phone app has the same Run workflow option in a repository's Actions tab, if your version shows it.
+The **Update now** link at the top of each site page opens this same page. The GitHub phone app has the same Run workflow option in a repository's Actions tab, if your version shows it.
 
 A run takes about 2 minutes for NBA and NFL, and 10 minutes or more for college football or "all". When it shows a green tick, reload the site.
 
 ## 4. Was today skipped, and why?
 
-The site refreshes only when all of these are true:
-- 2 or more games are on today's slate (Central time),
-- every team has the minimum games played (NBA 15, NFL 6, college football 6, college basketball 12).
-
-On a day that fails, the new games are still saved, but the site keeps showing the previous refresh. To see the reason:
+There is no longer a check on how many games are on today's slate. The site refreshes on every run where something changed. The one check left is the sample-size minimum: nothing is published for a league until every team has played enough games (NBA 15, NFL 6, college football 6, college basketball 12). Before that point new games are still saved, but the site keeps showing the previous refresh. To see the reason:
 1. Open the Actions page (link above) and tap the latest run.
 2. Tap the league's job, then the step called **Export site data**.
-3. A line such as `[nba] skipped by gate, site keeps previous data: only 1 game(s) scheduled today (< 2)` gives the reason.
+3. A line such as `[cbb] skipped by gate, site keeps previous data: sample-size gate: every team must have 12+ games` gives the reason.
 
-Signs a day was skipped: "Data as of" on the site is older than today. A skipped day is normal, not a failure. A manual run with the "publish even if fewer than 2 games" box ticked overrides it.
+Signs a run was skipped: "Data as of" on the site is older than expected. This is normal early in a season, not a failure. A manual run with the "publish even if some team has too few games" box ticked overrides it.
 
 ## 5. Moving your lines between phone and computer
 
@@ -97,6 +93,6 @@ Claude Code will tell you before it changes a number, a threshold or a rule, and
 
 - **Cost:** GitHub's scheduled runs and Pages are free for a public repository. Nothing here needs a Google account, an API key or a paid service. You only pay for Claude when you ask it to build or change something.
 - **Google Sheets:** the old Sheets code is still in the scripts but unused. You could go back to it if needed.
-- **Never edit by hand:** `nba_tracker/data/config.json` holds the "dropped categories" for the NBA (3PM and AST). The tracker maintains it. Do not reset or edit it.
+- **All categories stay in play:** the old rule that dropped a category for the season (it had dropped 3PM and AST) is retired. 3PM is also on the NBA Lines tab.
 - **College basketball:** its games are being saved, but it has no page on the site yet. Ask Claude Code to turn it on once the season data is flowing.
 - **Tie order:** rows that tie in a table now appear in the same order every run. This is fixed on purpose so that a re-run with no new games changes nothing.

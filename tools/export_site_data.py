@@ -23,7 +23,7 @@ LEAGUES = {                       # league -> folder holding the script's output
 # category (label, key, short) per league, same order as PT_CFG in the scripts
 CATS = {
     "nba": [["Points", "pts", "PTS"], ["Rebounds", "reb", "REB"], ["Assists", "ast", "AST"], ["PRA", "pra", "PRA"],
-            ["Pts+Reb", "pr", "P+R"], ["Pts+Ast", "pa", "P+A"], ["Ast+Reb", "ra", "A+R"]],
+            ["Pts+Reb", "pr", "P+R"], ["Pts+Ast", "pa", "P+A"], ["Ast+Reb", "ra", "A+R"], ["3PM", "tpm", "3PM"]],
     "nfl": [["Receiving", "rec_yds", "REC"], ["Passing", "pass_yds", "PASS"], ["Rushing", "rush_yds", "RUSH"],
             ["Rush+Rec", "scrimmage_yds", "RUSH+REC"], ["Pass+Rush", "pass_rush_yds", "PASS+RUSH"]],
 }
