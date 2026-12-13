@@ -13,16 +13,18 @@ At the top of each league page, "Data as of ..." shows when the data was last re
 
 ## 2. What runs by itself
 
-GitHub runs updates by itself (Central time). Times can slip by up to an hour.
+GitHub is asked to run an update every 2 hours, all day. Each run covers every league that is in season:
 
-| League | Days | Time |
-|---|---|---|
-| NBA | every day, through April 19, 2027 | 6:00 AM, plus 12:30 PM, 3:15 PM and 7:15 PM to catch injury reports |
-| College basketball | every day, December 28, 2026 to March 14, 2027 | 6:15 AM |
-| NFL | every day, through January 12, 2027 | 6:30 AM |
-| College football | every day, through January 31, 2027 | 6:45 AM |
+| League | Season window |
+|---|---|
+| NBA | through April 19, 2027 |
+| NFL | through January 12, 2027 |
+| College football | through January 31, 2027 |
+| College basketball | December 28, 2026 to March 14, 2027 |
 
-Each run adds any newly finished games and refreshes the site whenever something changed: new games, a trade, an injury or a lineup change. A run where nothing changed leaves the site alone. NBA injury reports post at set deadlines but ESPN's feed is not on a fixed clock, so an injury can appear a little after the run that was meant to catch it. Use the **Update now** link (top right of each page) to push a refresh on demand.
+**GitHub's timing is not reliable.** Scheduled runs often start late, and on December 12-13, 2026 they were 8 to 15 hours late. There is no promised time for a morning refresh or for catching an injury report. When you need current data, use **Update now** (top right of each page): a run you start yourself begins right away.
+
+Each run adds newly finished games and refreshes the site whenever something changed: new games, a trade, an injury or a lineup change. A run where nothing changed leaves the site alone.
 
 ## 3. Updating by hand
 

@@ -1,27 +1,11 @@
 name: Update trackers
 
-# Scheduled runs are in UTC and can start late. Every slot is scheduled at both possible UTC hours (Chicago is UTC-5 in
-# summer, UTC-6 in winter) and tools/schedule_gate.py drops the one that is not at the right Chicago time.
-# Keep these cron lines in step with SLOTS in tools/schedule_gate.py (a test checks it).
-# Every league runs every day of its season. Chicago time:
-#   6:00 NBA | 6:15 college basketball | 6:30 NFL | 6:45 college football   (morning)
-#   12:30 PM, 3:15 PM, 7:15 PM NBA again, to pick up injury reports
+# GitHub starts scheduled runs late, sometimes by many hours, so nothing here depends on the time a run starts. A run is asked
+# for every 2 hours; each one updates every league that is in season (tools/schedule_gate.py) and commits only if data changed.
+# The minute is off the hour because GitHub's queue is busiest on the hour.
 on:
   schedule:
-    - cron: "0 11 * * *"
-    - cron: "0 12 * * *"
-    - cron: "15 11 * * *"
-    - cron: "15 12 * * *"
-    - cron: "30 11 * * *"
-    - cron: "30 12 * * *"
-    - cron: "45 11 * * *"
-    - cron: "45 12 * * *"
-    - cron: "30 17 * * *"
-    - cron: "30 18 * * *"
-    - cron: "15 20 * * *"
-    - cron: "15 21 * * *"
-    - cron: "15 0 * * *"
-    - cron: "15 1 * * *"
+    - cron: "23 */2 * * *"
   workflow_dispatch:
     inputs:
       league:
@@ -42,9 +26,10 @@ permissions:
   pages: write
   id-token: write
 
-# Never two runs at once, so two runs never commit at the same time.
+# One scheduled run at a time, and one manual run at a time. They are kept apart so a queued manual run is never cancelled
+# by a scheduled one.
 concurrency:
-  group: tracker-update
+  group: tracker-update-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
@@ -59,7 +44,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - id: gate
-        run: python tools/schedule_gate.py --event "${{ github.event_name }}" --schedule "${{ github.event.schedule }}" --league "${{ inputs.league || 'all' }}"
+        run: python tools/schedule_gate.py --event "${{ github.event_name }}" --league "${{ inputs.league || 'all' }}"
 
   update:
     needs: plan
@@ -103,6 +88,7 @@ jobs:
           git commit -m "data: ${{ matrix.league }} $(TZ=America/Chicago date +%Y-%m-%d)"
           for i in 1 2 3 4 5; do
             git pull --rebase origin main && git push origin HEAD:main && exit 0
+            git rebase --abort 2>/dev/null || true
             sleep $((i * 5))
           done
           echo "Could not push after 5 tries" >&2; exit 1
@@ -112,6 +98,9 @@ jobs:
     # Runs even when a league failed: the site then serves whatever data was last committed.
     if: always() && !cancelled() && needs.plan.outputs.deploy == 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

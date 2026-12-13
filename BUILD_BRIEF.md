@@ -178,6 +178,7 @@ Ask the owner for the GitHub login at this point, create the repository, and add
 | College football | Every day (was Fri/Sat) | 6:45 AM | through January 31, 2027 |
 | College basketball | Every day | 6:15 AM | December 28, 2026 through March 14, 2027; tables only |
 
+- **Changed December 13, 2026:** the times in this table are no longer enforced. Scheduled runs arrived 8 to 15 hours late, so the workflow now asks for a run every 2 hours and each run updates every league that is in season.
 - GitHub schedules are in UTC and can start late at busy times, so do not rely on the exact minute. Handle daylight saving by scheduling both possible UTC hours and letting a first step exit unless the Chicago hour matches. Background: https://developer-service.blog/stop-paying-for-cron-running-scheduled-jobs-on-github-actions/
 - Each league runs as its own job so one failure does not block the others. Use a concurrency group so two runs never commit at the same time.
 - Job steps: check out, install packages, run the script with `--no-sheets`, run the export step, commit changed data, deploy Pages.
