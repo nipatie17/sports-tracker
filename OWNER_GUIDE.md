@@ -13,7 +13,12 @@ At the top of each league page, "Data as of ..." shows when the data was last re
 
 ## 2. What runs by itself
 
-GitHub is asked to run an update every 2 hours, all day. Each run covers every league that is in season:
+Two things start updates:
+
+1. **cron-job.org** (the punctual one, set up December 13, 2026). It tells GitHub to start a run at 6:00 AM Central for all leagues, with extra NBA runs at 12:30, 3:15 and 7:15 PM for injury reports.
+2. **GitHub's own schedule** (the backup), every 2 hours. Each run covers every league that is in season.
+
+Season windows for GitHub's own schedule:
 
 | League | Season window |
 |---|---|
@@ -22,13 +27,22 @@ GitHub is asked to run an update every 2 hours, all day. Each run covers every l
 | College football | through January 31, 2027 |
 | College basketball | December 28, 2026 to March 14, 2027 |
 
-**GitHub's timing is not reliable.** Scheduled runs often start late, and on December 12-13, 2026 they were 8 to 15 hours late. There is no promised time for a morning refresh or for catching an injury report. When you need current data, use **Update now** (top right of each page): a run you start yourself begins right away.
+**GitHub's own schedule is not punctual.** On December 12-13, 2026 its runs started 8 to 15 hours late, which is why the cron-job.org timer was added. When you need current data right away, use **Update now** (top right of each page): a run you start yourself begins right away.
 
 Each run adds newly finished games and refreshes the site whenever something changed: new games, a trade, an injury or a lineup change. A run where nothing changed leaves the site alone.
 
+### Looking after the cron-job.org timer
+
+- The jobs use a GitHub token named `cron-job tracker`, limited to the `sports-tracker` repository with only **Actions: Read and write**. It is entered only on cron-job.org. Never paste it anywhere else.
+- **The token expires.** When GitHub emails you, create a new one at https://github.com/settings/personal-access-tokens/new with the same settings and replace it in the `Authorization` header (`Bearer YOUR_TOKEN`) of **each** job.
+- If you think the token has leaked, delete it at https://github.com/settings/personal-access-tokens and make a new one.
+- Turn on failure emails in cron-job.org. A failed job with error 401 usually means the token expired.
+- These jobs ignore the season windows. Switch them off on cron-job.org when a season ends.
+- Each job sends a POST to `https://api.github.com/repos/nipatie17/sports-tracker/actions/workflows/update.yml/dispatches` with the body `{"ref":"main","inputs":{"league":"all"}}` (`"nba"` for the injury-time jobs).
+
 ## 3. Updating by hand
 
-You can start an update yourself, for example to force a refresh on a day with one game, or on a Friday for college football.
+You can start an update yourself at any time, for example right after a trade or an injury announcement.
 
 **On the GitHub website (works in a phone browser):**
 1. Open https://github.com/nipatie17/sports-tracker/actions and sign in.
