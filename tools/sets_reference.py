@@ -53,10 +53,17 @@ def flags(note, hits, n, h10, n10, near, m, av):
     return "; ".join(out)
 
 
+def set_size(league, size):
+    mx = PICKS[league]
+    try: n = int(float(size))
+    except (TypeError, ValueError): return mx
+    return n if 2 <= n <= mx else mx
+
+
 def make_pick(row, cat, side, line, st, sc, use=None):
     over = side == "Over"
     hits, h10, h5 = (st["ov"], st["ov10"], st["ov5"]) if over else (st["un"], st["un10"], st["un5"])
-    p = dict(player=row["player"], team=row["team"], category=cat, side=side, line=str(line).strip(), hits=hits, n=st["n"],
+    p = dict(id=row["id"], player=row["player"], team=row["team"], category=cat, side=side, line=str(line).strip(), hits=hits, n=st["n"],
              hits10=h10, n10=st["n10"], hits5=h5, n5=st["n5"], last10=st["b10"], safety=int((sc * 100 + F(1, 2)) // 1),
              status=row.get("status") or "", flags=flags(row.get("note"), hits, st["n"], h10, st["n10"], st["near"], st["m"], row.get("avail")),
              note=row.get("note") or "")
@@ -64,8 +71,8 @@ def make_pick(row, cat, side, line, st, sc, use=None):
     return p
 
 
-def compute_sets(prop, lines, league):
-    N = PICKS[league]; cats = [c[0] for c in prop["cats"]]
+def compute_sets(prop, lines, league, size=None):
+    N = set_size(league, size); cats = [c[0] for c in prop["cats"]]
     used = [r for r in prop["rows"] if any(c in lines.get(r["id"], {}) and not blank(lines[r["id"]][c].get("line")) for c in cats)]
     total = len(used); used = used[:CAP]
     people = []
@@ -100,11 +107,21 @@ def compute_sets(prop, lines, league):
     def build(p, k, use=None):
         e = lines[p["row"]["id"]][cats[k]]
         return make_pick(p["row"], cats[k], p["side"][k], e["line"], p["sts"][k], p["scores"][k], use)
+    s1p = [build(p, p["c1"]) for p in set1]
+    s2p = [build(p, p["c2"] if p["in1"] else p["c1"]) for p in set2]
+    bkp = [build(p, p["c2"] if (p["in1"] or p["in2"]) else p["c1"], "Set 2 only" if p["in1"] else "Set 1 only" if p["in2"] else "Either set") for p in back]
+    detail, member = {}, {}
+    for p in people:
+        for k, c in enumerate(cats):
+            if k not in p["sts"]: continue
+            if k in p["scores"]: d = dict(side=p["side"][k], safety=int((p["scores"][k] * 100 + F(1, 2)) // 1), why="")
+            else: d = dict(side="", safety=None, why="Out" if p["row"].get("avail") == "OUT" else "Under 3 games" if p["sts"][k]["n"] < 3 else "Too low")
+            detail.setdefault(p["row"]["id"], {})[c] = d
+    for lst, label in ((s1p, lambda x: "Set 1"), (s2p, lambda x: "Set 2"), (bkp, lambda x: f"Backup ({x['use']})")):
+        for x in lst: member.setdefault(x["id"], {}).setdefault(x["category"], []).append(label(x))
     return dict(
-        nWith=total, capped=total > CAP,
-        set1=[build(p, p["c1"]) for p in set1],
-        set2=[build(p, p["c2"] if p["in1"] else p["c1"]) for p in set2],
-        backups=[build(p, p["c2"] if (p["in1"] or p["in2"]) else p["c1"], "Set 2 only" if p["in1"] else "Set 1 only" if p["in2"] else "Either set") for p in back],
+        size=N, nWith=total, capped=total > CAP, detail=detail, member=member,
+        set1=s1p, set2=s2p, backups=bkp,
         leftOut=[f"{p['row']['player']} ({p['row']['team']})" for p in people if p["row"].get("avail") == "OUT"],
         leftShort=[f"{p['row']['player']} ({p['row']['team']})" for p in people if p["c1"] is None and p["row"].get("avail") != "OUT"])
 

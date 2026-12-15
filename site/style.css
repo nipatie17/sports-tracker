@@ -52,6 +52,11 @@ td.hi{background:#C6EFCE!important;color:#006100;font-weight:600}
 .cell>label{font-size:12px;font-weight:600}
 .cell input[type=text]{width:100%;padding:6px;font:inherit;border:1px solid #9aa3b2;border-radius:6px}
 .cell.nodata{opacity:.55}
+.bd{display:block;font-size:12px;margin-top:2px;padding:2px 5px;border-radius:4px;background:#eef0f4;color:#333}
+.bd.s1{background:#A9D18E;color:#111}.bd.s2{background:#FFD966;color:#111}.bd.s3{background:#D9D9D9;color:#111}.bd.no{color:#666;font-style:italic}
+.tags{font-size:12px;color:#333;margin:0 0 4px}
+.size{display:flex;gap:8px;align-items:center;margin:8px 10px}
+.size select{padding:6px;font:inherit}
 .wrap.free{max-height:none}
 .sh{margin:14px 10px 4px;padding:4px 8px;border-radius:4px;font-size:15px}
 .sh.s1{background:#A9D18E}.sh.s2{background:#FFD966}.sh.s3{background:#D9D9D9}

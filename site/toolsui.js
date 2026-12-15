@@ -7,6 +7,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 };
+const SZ = lg => "tracker.setsize." + lg;
 const LK = lg => "tracker.lines." + lg, SK = lg => "tracker.slip." + lg;
 const LEAGUES = ["nba", "nfl", "cfb"];
 const allLines = () => { const o = {}; LEAGUES.forEach(l => o[l] = store.get(LK(l), {})); return o; };
@@ -35,13 +36,33 @@ function renderLines(root, lg, prop) {
   const list = el("div", "plist"), more = el("button", "more", "Show more");
   root.replaceChildren(bar, bar2, panel, list, more);
 
+  const setSz = () => store.get(SZ(lg), null);
+  let badges = {}, bt;
+  function refresh() {                                    // re-score everything after a change and update the badges on screen
+    const res = PT.computeSets(prop, lines, lg, setSz());
+    Object.keys(badges).forEach(key => {
+      const [id, c] = key.split("|"), b = badges[key], det = res.detail[id] && res.detail[id][c], mem = res.member[id] && res.member[id][c];
+      b.className = "bd"; b.textContent = "";
+      if (!det) return;
+      if (det.safety == null) { b.classList.add("no"); b.textContent = "Not rated: " + (det.why === "Too low" ? "too weak to pick" : det.why.toLowerCase()); return; }
+      const where = mem ? mem.join(" + ") : "Not in a set";
+      if (mem) b.classList.add(mem[0].startsWith("Set 1") ? "s1" : mem[0].startsWith("Set 2") ? "s2" : "s3");
+      b.textContent = where + " · " + det.side + " · Safety " + det.safety;
+    });
+    Object.keys(tagsEls).forEach(id => {
+      const m = res.member[id], parts = m ? Object.keys(m).map(c => c + ": " + m[c].join(" + ")) : [];
+      tagsEls[id].textContent = parts.length ? "In: " + parts.join("; ") : "";
+    });
+  }
+  const later = () => { clearTimeout(bt); bt = setTimeout(refresh, 250); };
+  let tagsEls = {};
   const filled = id => lines[id] && Object.keys(lines[id]).some(c => !PT.blank(lines[id][c].line));
   function setEntry(id, c, patch) {
     const e = (lines[id] = lines[id] || {}); const cur = e[c] || { line: "", only: false };
     e[c] = Object.assign(cur, patch);
     if (PT.blank(e[c].line) && !e[c].only) delete e[c];
     if (!Object.keys(e).length) delete lines[id];
-    save(); updateCount();
+    save(); updateCount(); later();
   }
   function card(r) {
     const d = el("div", "pcard"); d.dataset.id = r.id;
@@ -49,6 +70,7 @@ function renderLines(root, lg, prop) {
     if (r.status) h.append(el("span", "st" + (r.avail === "OUT" ? " out" : r.avail === "Q" ? " q" : ""), r.status));
     if (r.next) h.append(el("span", "nx", "Next: " + r.next));
     d.append(h);
+    const tg = el("div", "tags"); tagsEls[r.id] = tg; d.append(tg);
     const g = el("div", "cgrid");
     cats.forEach((c, k) => {
       const cur = (lines[r.id] && lines[r.id][c]) || { line: "", only: false };
@@ -59,7 +81,8 @@ function renderLines(root, lg, prop) {
       const ol = el("label", "chk small"), oc = el("input"); oc.type = "checkbox"; oc.checked = !!cur.only;
       oc.onchange = () => setEntry(r.id, c, { only: oc.checked });
       ol.append(oc, document.createTextNode(" Over only"));
-      cell.append(l, i, ol); g.append(cell);
+      const bd = el("span", "bd"); badges[r.id + "|" + c] = bd;
+      cell.append(l, i, ol, bd); g.append(cell);
     });
     d.append(g); return d;
   }
@@ -67,11 +90,11 @@ function renderLines(root, lg, prop) {
   function draw() {
     const t = q.trim().toLowerCase();
     const rows = prop.rows.filter(r => (!t || (r.player + " " + r.team).toLowerCase().includes(t)) && (!onlyFilled || filled(r.id)));
-    const frag = document.createDocumentFragment(); let team = null;
+    const frag = document.createDocumentFragment(); let team = null; badges = {}; tagsEls = {};
     rows.slice(0, shown).forEach(r => { if (r.team !== team) { team = r.team; frag.append(el("div", "team", team)); } frag.append(card(r)); });
     if (!rows.length) frag.append(el("div", "msg", "No players match."));
     list.replaceChildren(frag); more.style.display = rows.length > shown ? "" : "none";
-    updateCount();
+    updateCount(); refresh();
   }
   let tm; inp.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { q = inp.value; shown = 40; draw(); }, 150); };
   fil.onchange = () => { onlyFilled = fil.checked; shown = 40; draw(); };
@@ -113,14 +136,29 @@ function renderLines(root, lg, prop) {
 
 /* ---------------- Sets ---------------- */
 function renderSets(root, lg, prop) {
-  const lines = store.get(LK(lg), {}), res = PT.computeSets(prop, lines, lg), N = PT.CFG[lg].picks;
+  const lines = store.get(LK(lg), {}), MAX = PT.CFG[lg].picks, N = PT.setSize(lg, store.get(SZ(lg), null));
+  const res = PT.computeSets(prop, lines, lg, N);
+  const byId = {}; prop.rows.forEach(r => byId[r.id] = r);
   const wrap = el("div", "sets");
+  const sz = el("div", "size"), sel = el("select"), szl = el("label", "", "Picks in each set: ");
+  for (let n = 2; n <= MAX; n++) { const o = el("option", "", n + (n === MAX ? " (max)" : "")); o.value = n; sel.append(o); }
+  sel.value = N; szl.append(sel); sz.append(szl);
+  sel.onchange = () => { store.set(SZ(lg), Number(sel.value)); renderSets(root, lg, prop); };
+  wrap.append(sz);
   wrap.append(el("div", "hint", "Built from the lines you enter on the Lines tab. Data and notes as of " + (prop.stamp || "") + ". Players with lines entered: " + res.nWith + (res.capped ? " (only the first " + PT.CAP + " are weighed)" : "")));
   wrap.append(el("div", "hint", "Left out, listed Out/Doubtful: " + (res.leftOut.length ? res.leftOut.join(", ") : "none")));
   wrap.append(el("div", "hint", "Left out, under 3 games of data or line not a number: " + (res.leftShort.length ? res.leftShort.join(", ") : "none")));
   wrap.append(el("div", "hint", "Rules: no player twice in a set; a player can be in both sets but never in the same category; no Unders on Over Only lines; a blank line is ignored. Safety blends season hit rate (55%) and last-10 hit rate (45%); it is a ranking score, not a probability. Questionable players take a 5-point penalty."));
-  const head = ["#", "Player", "Team", "Category", "Pick", "Line", "Season hits", "Last 10", "Last 5", "Last 10 results (newest first)", "Safety (0-100)", "Status", "Flags", "Context note"];
-  const rowOf = (p, i, use) => [i + 1, p.player, p.team, p.category, p.side, p.line, p.hits + " of " + p.n, p.hits10 + " of " + p.n10, p.hits5 + " of " + p.n5, p.last10.join(", "), p.safety, p.status, p.flags, p.note].concat(use ? [p.use] : []);
+  wrap.append(el("div", "hint", "Avg = his season average in that category. Floor and Ceiling: a number with no star is the realistic floor/ceiling for his next game (P10/P90 shifted for opponent, home/away, back-to-back, recent form, missing teammates); a number with a star is his plain season P10/P90, shown when no next-game figure exists; a dash means there is not enough data. " + (lg === "nba" ? "NBA lineups are not published ahead of time, so \"expected to start\" is based on his last 5 games." : lg === "nfl" ? "Expected to start comes from ESPN's depth chart; starts per game are not tracked for the NFL." : "College football has no starter data, so those columns stay blank.")));
+  const head = ["#", "Player", "Team", "Category", "Pick", "Line", "Avg", "Floor", "Ceiling", "Expected to start", "Usually starts", "Season hits", "Last 10", "Last 5", "Last 10 results (newest first)", "Safety (0-100)", "Status", "Flags", "Context note"];
+  const fmt = (v, star) => v == null ? "—" : (Math.round(v * 10) / 10) + (star ? "*" : "");
+  const extra = p => {
+    const r = byId[p.id], k = prop.cats.findIndex(c => c[0] === p.category), e = r && r.stats && r.stats[k], si = PT.startInfo(lg, r);
+    if (!e) return ["—", "—", "—", si.expected || "—", si.usually || "—"];
+    const star = e.kind === "p10p90";
+    return [fmt(e.avg), fmt(e.lo, star), fmt(e.hi, star), si.expected || "—", si.usually || "—"];
+  };
+  const rowOf = (p, i, use) => [i + 1, p.player, p.team, p.category, p.side, p.line].concat(extra(p), [p.hits + " of " + p.n, p.hits10 + " of " + p.n10, p.hits5 + " of " + p.n5, p.last10.join(", "), p.safety, p.status, p.flags, p.note]).concat(use ? [p.use] : []);
   const sect = (title, cls, picks, use) => {
     const h = el("h3", "sh " + cls, title); wrap.append(h);
     wrap.append(picks.length ? table(use ? head.concat(["Use in"]) : head, picks.map((p, i) => rowOf(p, i, use))) : el("div", "msg", "No picks yet. Enter lines on the Lines tab."));

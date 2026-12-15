@@ -43,8 +43,9 @@ class Parity(unittest.TestCase):
             pd = prop(lg)
             for seed, kw in ((1, {}), (2, {"share": .6}), (3, {"every_player": True})):
                 lines = sample_lines(pd, seed, **kw)
-                a, b = ref.compute_sets(pd, lines, lg), js("computeSets", pd, lines, lg)
-                self.assertEqual(a, b, f"{lg} seed {seed}")
+                for size in (None, 2, 3, 5, 99, "x"):       # None / out of range / junk mean the league maximum
+                    a, b = ref.compute_sets(pd, lines, lg, size), js("computeSets", pd, lines, lg, size)
+                    self.assertEqual(a, b, f"{lg} seed {seed} size {size}")
                 self.assertTrue(a["set1"], f"{lg} seed {seed}: sample produced no picks")
 
     def test_slip_identical_all_leagues(self):
@@ -86,6 +87,49 @@ class Rules(unittest.TestCase):
                     elif b["use"] == "Set 2 only": self.assertTrue(in1 and not in2 and k1[key] != b["category"])
                     else: self.fail(b["use"])
                 self.assertEqual(len({(b["player"], b["team"]) for b in res["backups"]}), len(res["backups"]))
+
+    def test_set_size_two_to_max(self):
+        for lg in ("nba", "nfl", "cfb"):
+            pd = prop(lg); mx = ref.PICKS[lg]; lines = sample_lines(pd, 3, every_player=True)
+            self.assertEqual(js("setSize", lg, 1), mx); self.assertEqual(js("setSize", lg, mx + 1), mx)
+            for n in range(2, mx + 1):
+                res = js("computeSets", pd, lines, lg, n)
+                self.assertEqual((res["size"], len(res["set1"]), len(res["set2"])), (n, n, n), f"{lg} size {n}")
+                self.assertEqual(len(res["backups"]), 4)
+            # a smaller set is the top of the bigger one
+            big, small = js("computeSets", pd, lines, lg, mx), js("computeSets", pd, lines, lg, 2)
+            self.assertEqual([p["id"] for p in small["set1"]], [p["id"] for p in big["set1"]][:2])
+
+    def test_lines_detail_and_membership(self):
+        for lg in ("nba", "nfl", "cfb"):
+            pd = prop(lg); lines = sample_lines(pd, 2, share=.6)
+            res = js("computeSets", pd, lines, lg, 4)
+            for sec, label in (("set1", "Set 1"), ("set2", "Set 2")):
+                for p in res[sec]:
+                    self.assertIn(label, res["member"][p["id"]][p["category"]])
+                    self.assertEqual(res["detail"][p["id"]][p["category"]]["safety"], p["safety"])
+                    self.assertEqual(res["detail"][p["id"]][p["category"]]["side"], p["side"])
+            for p in res["backups"]:
+                self.assertIn(f"Backup ({p['use']})", res["member"][p["id"]][p["category"]])
+            for pid, cats_ in res["detail"].items():
+                for c, d in cats_.items():       # a player-category is either scored or has a reason it is not
+                    self.assertTrue((d["safety"] is not None) != bool(d["why"]), (pid, c, d))
+            self.assertTrue(any(d["safety"] is not None for c in res["detail"].values() for d in c.values()))
+
+    def test_start_info(self):
+        nba = lambda gp, gs, l5, av="": {"avail": av, "start": {"gp": gp, "gs": gs, "last5": l5}}
+        self.assertEqual(js("startInfo", "nba", nba(22, 22, [1] * 5)), {"expected": "Likely starts (5 of last 5)", "usually": "Usually starts (22 of 22)"})
+        self.assertEqual(js("startInfo", "nba", nba(20, 1, [0] * 5))["expected"], "Likely bench (0 of last 5)")
+        self.assertEqual(js("startInfo", "nba", nba(20, 1, [0] * 5))["usually"], "Usually comes off the bench (1 of 20)")
+        self.assertEqual(js("startInfo", "nba", nba(20, 10, [1, 0, 1, 0, 0]))["expected"], "Toss-up (2 of last 5)")
+        self.assertEqual(js("startInfo", "nba", nba(20, 10, [1, 0, 1, 0, 0]))["usually"], "Starts sometimes (10 of 20)")
+        self.assertEqual(js("startInfo", "nba", nba(2, 2, [1, 1]))["expected"], "Too few games")
+        self.assertEqual(js("startInfo", "nba", nba(22, 22, [1] * 5, "OUT"))["expected"], "Out")
+        self.assertEqual(js("startInfo", "nba", {"avail": ""}), {"expected": "", "usually": ""})
+        self.assertEqual(js("startInfo", "nfl", {"avail": "", "start": {"depth": "WR1", "starter": True}})["expected"], "Starter (WR1)")
+        self.assertEqual(js("startInfo", "nfl", {"avail": "", "start": {"depth": "RB (2nd)", "starter": False}})["expected"], "Backup (RB (2nd))")
+        self.assertEqual(js("startInfo", "nfl", {"avail": "", "start": {"depth": None, "starter": False}})["expected"], "Not on depth chart")
+        self.assertEqual(js("startInfo", "cfb", {"avail": ""}), {"expected": "", "usually": ""})
 
     def test_over_only_never_gets_under_and_out_players_excluded(self):
         for lg in ("nba", "nfl"):

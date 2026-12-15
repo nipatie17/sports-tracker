@@ -51,6 +51,81 @@ def dump(obj, path):
     Path(path).write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
+# ---- extra per-player facts for the Sets / Lines / Upcoming Players pages (added to prop_data.json rows) ----
+# category -> (table, combo type, average column, P10 column, P90 column, category name used on Upcoming Players)
+STAT_MAP = {
+    "nba": {
+        "Points": ("players", None, "PPG", "P10", "P90", "PTS"), "Rebounds": ("players", None, "RPG", "REB P10", "REB P90", "REB"),
+        "Assists": ("players", None, "APG", "AST P10", "AST P90", "AST"), "PRA": ("players", None, "PRA/G", "PRA P10", "PRA P90", "PRA"),
+        "Pts+Reb": ("players", None, "PTS+REB/G", "PTS+REB P10", "PTS+REB P90", "PTS+REB"),
+        "Pts+Ast": ("players", None, "PTS+AST/G", "PTS+AST P10", "PTS+AST P90", "PTS+AST"),
+        "Ast+Reb": ("players", None, "AST+REB/G", "AST+REB P10", "AST+REB P90", "AST+REB"), "3PM": ("players", None, "3PM/G", "3PM P10", "3PM P90", "3PM"),
+    },
+    "nfl": {
+        "Receiving": ("receiving", None, "Rec Yds/G", "P10", "P90", "Receiving"), "Passing": ("passing", None, "Pass Yds/G", "P10", "P90", "Passing"),
+        "Rushing": ("rushing", None, "Rush Yds/G", "P10", "P90", "Rushing"),
+        "Rush+Rec": ("combo", "Rush+Rec", "Combo Yds/G", "P10", "P90", "Combo (Rush+Rec)"),
+        "Pass+Rush": ("combo", "Pass+Rush", "Combo Yds/G", "P10", "P90", "Combo (Pass+Rush)"),
+    },
+}
+STAT_MAP["cfb"] = STAT_MAP["nfl"]
+
+
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def enrich_prop(league, pdata, tables, depth=None):
+    """Adds to every prop_data row:
+       stats  one entry per category: avg (season average used by the site's tables), lo/hi and kind.
+              kind "realistic" = Realistic Floor / Ceiling from Upcoming Players (shifted for the next game); "p10p90" = the table's
+              P10 / P90 when the player has no Upcoming Players row for that category; "" = only an average taken from the games.
+       start  NBA: {gp, gs, last5}, games played / started and whether he started each of his last 5 (newest first).
+              NFL: {depth, starter} from ESPN's depth chart when it was fetched (depth is e.g. "WR1"; None = not on the chart).
+       Nothing is added for a league whose tables are missing."""
+    cats = [c[0] for c in pdata.get("cats", [])]
+    by_name = {}
+    for name, (cols, rows) in tables.items():
+        by_name[name] = [dict(zip(cols, r)) for r in rows]
+    base = {}
+    for cat, (tbl, ctype, avg, lo, hi, _) in STAT_MAP.get(league, {}).items():
+        for r in by_name.get(tbl, []):
+            if ctype and r.get("Combo Type") != ctype: continue
+            pid = str(r.get("player_id", "")).strip()
+            if pid: base[(cat, pid)] = r
+    realistic = {}
+    for r in by_name.get("upcoming_players", []):
+        if r.get("Player") in (None, "", "No valid players"): continue
+        lo, hi = _num(r.get("Realistic Floor")), _num(r.get("Realistic Ceiling"))
+        if lo is not None and hi is not None: realistic[(r["Player"], r["Team"], r.get("Category"))] = (lo, hi)
+    starts = {}
+    if league == "nba":
+        played = {}
+        for r in by_name.get("player_game_log", []):
+            if str(r.get("Played")) != "True": continue
+            played.setdefault(str(r.get("player_id")), []).append((str(r.get("Date")), str(r.get("game_id")), str(r.get("Started")) == "True"))
+        for pid, g in played.items():
+            g.sort()
+            starts[pid] = {"gp": len(g), "gs": sum(x[2] for x in g), "last5": [int(x[2]) for x in reversed(g[-5:])]}
+    dplayers = (depth or {}).get("players", {}); dteams = set((depth or {}).get("teams", []))
+    for row in pdata.get("rows", []):
+        pid = str(row["id"])[1:]; out = []
+        for k, cat in enumerate(cats):
+            spec = STAT_MAP.get(league, {}).get(cat); b = base.get((cat, pid)); vals = row["blocks"][k] if k < len(row["blocks"]) else []
+            if not spec or b is None:
+                out.append({"avg": round(sum(vals) / len(vals), 1) if vals else None, "lo": None, "hi": None, "kind": ""}); continue
+            e = {"avg": _num(b.get(spec[2])), "lo": _num(b.get(spec[3])), "hi": _num(b.get(spec[4])), "kind": "p10p90"}
+            rr = realistic.get((row["player"], row["team"], spec[5]))
+            if rr: e.update(lo=rr[0], hi=rr[1], kind="realistic")
+            if e["lo"] is None or e["hi"] is None: e.update(lo=None, hi=None, kind="")
+            out.append(e)
+        row["stats"] = out
+        if league == "nba" and pid in starts: row["start"] = starts[pid]
+        elif league == "nfl" and row["team"] in dteams:
+            d = dplayers.get(pid); row["start"] = {"depth": d["pos"] if d else None, "starter": bool(d and d["starter"])}
+    return pdata
+
+
 def _norm(path):
     """File content with run timestamps removed, so a re-run that changed nothing compares equal."""
     if path.name == "meta.json":
@@ -84,9 +159,9 @@ def export_league(league, src=None, dest=None, force=False, log=print):
     tmp = dest.with_name(dest.name + ".tmp")
     if tmp.exists(): shutil.rmtree(tmp)
     tmp.mkdir(parents=True)
-    index = []
+    index = []; conv = {}
     for p in sorted(src.glob("*.csv")):
-        cols, rows = convert_csv(p)
+        cols, rows = convert_csv(p); conv[p.stem] = (cols, rows)
         dump({"columns": cols, "rows": rows}, tmp / f"{p.stem}.json")
         index.append({"name": p.stem, "title": p.stem.replace("_", " ").title(), "file": f"{p.stem}.json",
                       "rows": len(rows), "cols": len(cols), "large": p.stat().st_size > LARGE_BYTES})
@@ -97,6 +172,12 @@ def export_league(league, src=None, dest=None, force=False, log=print):
     if pd_path.exists():
         pdata = json.loads(pd_path.read_text(encoding="utf-8"))
         pdata["cats"] = CATS[league]
+        dpath = src / "depth_chart.json"
+        depth = json.loads(dpath.read_text(encoding="utf-8")) if dpath.exists() else None
+        try:
+            enrich_prop(league, pdata, conv, depth)
+        except Exception as ex:               # the extra columns are optional: never block a publish
+            log(f"[{league}] could not add averages/starters to prop_data: {ex}")
         dump(pdata, tmp / "prop_data.json")
     if dest.exists() and same_data(tmp, dest):
         shutil.rmtree(tmp); log(f"[{league}] nothing changed since the last export; files left as they are"); return True

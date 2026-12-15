@@ -13,6 +13,43 @@ def make_src(d, status="sheet_updated"):
     return d
 
 
+class Enrich(unittest.TestCase):
+    def test_stats_and_starts(self):
+        pd = {"cats": [["Points", "pts", "PTS"], ["Assists", "ast", "AST"]], "rows": [
+            {"id": "p42", "player": "A B", "team": "AAA", "avail": "", "blocks": [[10, 20], [1, 3]]},
+            {"id": "p77", "player": "C D", "team": "BBB", "avail": "", "blocks": [[], []]}]}
+        tables = {
+            "players": (["player_id", "PPG", "P10", "P90", "APG", "AST P10", "AST P90"], [["42", 15.0, 8.0, 22.0, 2.0, 1.0, 3.0]]),
+            "upcoming_players": (["Player", "Team", "Category", "Realistic Floor", "Realistic Ceiling"], [["A B", "AAA", "PTS", 9.5, 24.0]]),
+            "player_game_log": (["Date", "Played", "Started", "player_id", "game_id"],
+                                [["2026-12-0%d" % i, "True", str(i > 3), "42", "g%d" % i] for i in range(1, 8)] + [["2026-12-09", "False", "False", "42", "g9"]])}
+        ex.enrich_prop("nba", pd, tables)
+        a, b = pd["rows"]
+        self.assertEqual(a["stats"][0], {"avg": 15.0, "lo": 9.5, "hi": 24.0, "kind": "realistic"})
+        self.assertEqual(a["stats"][1], {"avg": 2.0, "lo": 1.0, "hi": 3.0, "kind": "p10p90"})
+        self.assertEqual(a["start"], {"gp": 7, "gs": 4, "last5": [1, 1, 1, 1, 0]})      # newest first; the DNP game is not counted
+        self.assertEqual(b["stats"][0], {"avg": None, "lo": None, "hi": None, "kind": ""})
+        self.assertNotIn("start", b)
+
+    def test_nfl_depth(self):
+        pd = {"cats": [["Receiving", "r", "Rec"]], "rows": [
+            {"id": "p9", "player": "W R", "team": "CIN", "avail": "", "blocks": [[50]]},
+            {"id": "p8", "player": "B U", "team": "CIN", "avail": "", "blocks": [[5]]},
+            {"id": "p7", "player": "X Y", "team": "ZZZ", "avail": "", "blocks": [[5]]}]}
+        depth = {"teams": ["CIN"], "players": {"9": {"pos": "WR1", "starter": True, "team": "CIN"}}}
+        ex.enrich_prop("nfl", pd, {"receiving": (["player_id", "Rec Yds/G", "P10", "P90"], [["9", 60.0, 20.0, 100.0]])}, depth)
+        self.assertEqual(pd["rows"][0]["start"], {"depth": "WR1", "starter": True})
+        self.assertEqual(pd["rows"][1]["start"], {"depth": None, "starter": False})
+        self.assertNotIn("start", pd["rows"][2])           # a team whose chart was not fetched gets no guess
+
+    def test_parse_chart(self):
+        import fetch_depth_charts as fd
+        ath = lambda i: {"id": i}
+        chart = [{"positions": {"lde": {"athletes": [ath("1")]}}}, {"positions": {
+            "qb": {"athletes": [ath("5"), ath("6")]}, "wr1": {"athletes": [ath("7"), ath("5")]}, "rb": {"athletes": [ath("8")]}}}]
+        self.assertEqual(fd.parse_chart(chart), {"5": ("QB", True), "6": ("QB (2nd)", False), "7": ("WR1", True), "8": ("RB", True)})
+
+
 class Synthetic(unittest.TestCase):
     def test_gate_and_force(self):
         with tempfile.TemporaryDirectory() as t:

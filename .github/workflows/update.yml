@@ -73,6 +73,10 @@ jobs:
           PYTHONHASHSEED: "0"      # fixed hash seed: rows that tie in a table keep the same order on every run, so a re-run with no new games changes no file
         run: |
           python ${{ matrix.script }} --no-sheets --min-slate 0
+      - name: Fetch NFL depth charts (who is expected to start; never blocks the run)
+        if: matrix.league == 'nfl'
+        continue-on-error: true
+        run: python tools/fetch_depth_charts.py
       - name: Export site data (skipped by the sample-size gate unless forced)
         run: |
           extra=""

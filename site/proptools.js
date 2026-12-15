@@ -46,7 +46,7 @@
     const over = side === "Over";
     const hits = over ? st.ov : st.un, h10 = over ? st.ov10 : st.un10, h5 = over ? st.ov5 : st.un5;
     const p = {
-      player: row.player, team: row.team, category: cats[k], side, line: String(lineStr).trim(),
+      id: row.id, player: row.player, team: row.team, category: cats[k], side, line: String(lineStr).trim(),
       hits, n: st.n, hits10: h10, n10: st.n10, hits5: h5, n5: st.n5, last10: st.b10.slice(),
       safety: safetyPct(s), status: row.status || "", flags: flags(row.note, hits, st.n, h10, st.n10, st.near, st.m, row.avail),
       note: row.note || ""
@@ -55,9 +55,14 @@
     return p;
   }
 
-  /* lines: {playerId: {categoryName: {line: "22.5", only: true}}}  ->  Sets result */
-  function computeSets(prop, lines, league) {
-    const N = CFG[league].picks, cats = prop.cats.map(c => c[0]), K = cats.length;
+  /* lines: {playerId: {categoryName: {line: "22.5", only: true}}}  ->  Sets result.
+     size = picks per set, from 2 up to the league maximum (8 NBA/NFL, 6 college football); anything else means the maximum. */
+  function setSize(league, size) {
+    const max = CFG[league].picks, n = Math.floor(Number(size));
+    return Number.isFinite(n) && n >= 2 && n <= max ? n : max;
+  }
+  function computeSets(prop, lines, league, size) {
+    const N = setSize(league, size), cats = prop.cats.map(c => c[0]), K = cats.length;
     const withLines = [];
     prop.rows.forEach(r => { const e = lines[r.id]; if (e && cats.some(c => e[c] && !blank(e[c].line))) withLines.push(r); });
     const used = withLines.slice(0, CAP);
@@ -90,11 +95,23 @@
     const vB = p => (p.in1 && p.in2) ? null : (p.in1 || p.in2) ? s2(p) : s1(p);
     const back = top(P, vB, BACKUPS);
     const build = (p, k, use) => makePick(p.row, cats, k, p.info[k].side, (lines[p.row.id][cats[k]].line), p.info[k].st, p.S[k], use);
+    const s1p = set1.map(p => build(p, p.c1)), s2p = set2.map(p => build(p, p.in1 ? p.c2 : p.c1));
+    const bkp = back.map(p => build(p, (p.in1 || p.in2) ? p.c2 : p.c1, p.in1 ? "Set 2 only" : p.in2 ? "Set 1 only" : "Either set"));
+    // detail: every player-category with a numeric line (side and safety, or why it cannot be picked)
+    // member: where each player-category landed ("Set 1", "Set 2", "Backup (Set 1 only)" ...)
+    const detail = {}, member = {};
+    P.forEach(p => cats.forEach((c, k) => {
+      if (!p.info[k]) return;
+      const d = { side: "", safety: null, why: "" };
+      if (p.S[k]) { d.side = p.info[k].side; d.safety = safetyPct(p.S[k]); }
+      else d.why = p.row.avail === "OUT" ? "Out" : p.info[k].st.n < 3 ? "Under 3 games" : "Too low";
+      (detail[p.row.id] = detail[p.row.id] || {})[c] = d;
+    }));
+    const mark = (list, label) => list.forEach(x => { const m = (member[x.id] = member[x.id] || {}); (m[x.category] = m[x.category] || []).push(label(x)); });
+    mark(s1p, () => "Set 1"); mark(s2p, () => "Set 2"); mark(bkp, x => "Backup (" + x.use + ")");
     return {
-      nWith: withLines.length, capped: withLines.length > CAP,
-      set1: set1.map(p => build(p, p.c1)),
-      set2: set2.map(p => build(p, p.in1 ? p.c2 : p.c1)),
-      backups: back.map(p => build(p, (p.in1 || p.in2) ? p.c2 : p.c1, p.in1 ? "Set 2 only" : p.in2 ? "Set 1 only" : "Either set")),
+      size: N, nWith: withLines.length, capped: withLines.length > CAP, detail, member,
+      set1: s1p, set2: s2p, backups: bkp,
       leftOut: P.filter(p => p.row.avail === "OUT").map(p => p.row.player + " (" + p.row.team + ")"),
       leftShort: P.filter(p => p.c1 < 0 && p.row.avail !== "OUT").map(p => p.row.player + " (" + p.row.team + ")")
     };
@@ -158,6 +175,21 @@
     return out;
   }
 
-  const api = { clearLines, exportLines, parseImport, CAP, BACKUPS, CFG, isNum, blank, stats, computeSets, slipLeg, slipSummary, pctText, safetyPct };
+  /* Will he start?  NBA: from his games (ESPN gives no lineup before the game, so "expected" is his last 5 games).
+     NFL: from ESPN's depth chart. College football: nothing to go on, so blank. */
+  function startInfo(league, row) {
+    const none = { expected: "", usually: "" }, s = row && row.start;
+    if (!s) return none;
+    if (league === "nfl") {
+      const e = row.avail === "OUT" ? "Out" : !s.depth ? "Not on depth chart" : (s.starter ? "Starter" : "Backup") + " (" + s.depth + ")";
+      return { expected: e, usually: "Not tracked" };
+    }
+    const l5 = s.last5 || [], n5 = l5.length, k5 = l5.reduce((a, b) => a + b, 0), gp = s.gp || 0, gs = s.gs || 0;
+    const usually = !gp ? "No games yet" : (gs / gp >= 0.7 ? "Usually starts" : gs / gp <= 0.2 ? "Usually comes off the bench" : "Starts sometimes") + " (" + gs + " of " + gp + ")";
+    let e = n5 < 3 ? "Too few games" : (k5 >= 4 ? "Likely starts" : k5 <= 1 ? "Likely bench" : "Toss-up") + " (" + k5 + " of last " + n5 + ")";
+    if (row.avail === "OUT") e = "Out";
+    return { expected: e, usually };
+  }
+  const api = { startInfo, setSize, clearLines, exportLines, parseImport, CAP, BACKUPS, CFG, isNum, blank, stats, computeSets, slipLeg, slipSummary, pctText, safetyPct };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PropTools = api;
 })(typeof window !== "undefined" ? window : this);

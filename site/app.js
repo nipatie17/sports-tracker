@@ -44,7 +44,20 @@ function show(name){
     getJSON("prop_data.json").then(p=>{if(current===name)window.ToolsUI.render(v,LEAGUE,kind,p)})
       .catch(e=>v.replaceChildren(el("div","msg","Could not load player data: "+e.message)));
     return}
+  if(name==="upcoming_players"&&LEAGUE!=="cfb"){   // add the "will he start" columns from prop_data.json (if that file is missing the page still works)
+    Promise.all([getJSON(name+".json"),getJSON("prop_data.json").catch(()=>null)]).then(([d,p])=>{if(current===name)renderTable(v,name,withStarts(d,p))})
+      .catch(e=>v.replaceChildren(el("div","msg","Could not load "+name+": "+e.message)));
+    return}
   getJSON(name+".json").then(d=>{if(current===name)renderTable(v,name,d)}).catch(e=>v.replaceChildren(el("div","msg","Could not load "+name+": "+e.message)));
+}
+
+function withStarts(d,p){
+  if(!p||!window.PropTools||!window.PropTools.startInfo)return d;
+  const iP=d.columns.indexOf("Player"),iT=d.columns.indexOf("Team");if(iP<0||iT<0)return d;
+  const by={};p.rows.forEach(r=>by[r.player+"|"+r.team]=r);
+  return{columns:d.columns.concat(["Expected to start","Usually starts"]),rows:d.rows.map(r=>{
+    const row=by[r[iP]+"|"+r[iT]],s=row?window.PropTools.startInfo(LEAGUE,row):{expected:"",usually:""};
+    return r.concat([s.expected||"N/A",s.usually||"N/A"])})};
 }
 
 function cmp(a,b){
