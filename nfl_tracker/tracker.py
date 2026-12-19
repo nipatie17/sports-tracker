@@ -23,11 +23,13 @@ ROOT = Path(__file__).resolve().parent
 LEAGUE = os.environ.get("TRACKER_LEAGUE", "nfl").lower()
 PROFILES = {
     "nfl": dict(label="NFL", espn="https://site.api.espn.com/apis/site/v2/sports/football/nfl", season_year=2026, weeks=range(1, 19),
-                title="NFL 2026 Passing, Rushing & Receiving Tracker", sb_params={"limit": 100}, tracked_conf=None, subdir="", min_team_games=6),
+                title="NFL 2026 Passing, Rushing & Receiving Tracker", sb_params={"limit": 100}, tracked_conf=None, subdir="", min_team_games=6,
+                post_weeks=(1, 2, 3, 4), post_offset=18),     # playoffs: ESPN postseason weeks 1-4 (wild card .. Super Bowl) are logged as weeks 19-22
     # FBS scoreboard (groups=80). FBS conference ids: 1 ACC, 4 Big 12, 5 Big Ten, 8 SEC, 9 Pac-12, 12 C-USA, 15 MAC, 17 Mountain West, 18 Independents, 37 Sun Belt, 151 AAC.
     "cfb": dict(label="College Football", espn="https://site.api.espn.com/apis/site/v2/sports/football/college-football", season_year=2026, weeks=range(1, 16),
                 title="College Football 2026 Passing, Rushing & Receiving Tracker", sb_params={"groups": "80", "limit": 300},
-                tracked_conf={"1", "4", "5", "8", "9", "12", "15", "17", "18", "37", "151"}, subdir="cfb", min_team_games=6),
+                tracked_conf={"1", "4", "5", "8", "9", "12", "15", "17", "18", "37", "151"}, subdir="cfb", min_team_games=6,
+                post_weeks=(1,), post_offset=15),             # bowls and the playoff are all ESPN postseason week 1, logged as week 16
 }
 PROF = PROFILES[LEAGUE]
 DATA = ROOT / PROF["subdir"] / "data" if PROF["subdir"] else ROOT / "data"
@@ -100,12 +102,16 @@ def discover_games():
     now = dt.datetime.now(dt.timezone.utc)
     out = {}
     UPCOMING.clear()
-    for w in WEEKS:
-        if str(w) in cache:
-            out.update({g: w for g in cache[str(w)]}); continue
-        js = get_json(f"{ESPN}/scoreboard", {"dates": SEASON_YEAR, "seasontype": SEASON_TYPE, "week": w, **PROF["sb_params"]})
+    # regular season (ESPN season type 2) first, then the postseason (type 3). Before this the postseason was never scanned,
+    # so bowl games and playoff games never showed up as upcoming or final.
+    scans = [(w, SEASON_TYPE, w, str(w)) for w in WEEKS] + [(PROF["post_offset"] + pw, 3, pw, f"post{pw}") for pw in PROF["post_weeks"]]
+    for w, stype, espn_week, ckey in scans:
+        if ckey in cache:
+            out.update({g: w for g in cache[ckey]}); continue
+        js = get_json(f"{ESPN}/scoreboard", {"dates": SEASON_YEAR, "seasontype": stype, "week": espn_week, **PROF["sb_params"]})
         if not js: continue
-        evs = [e for e in js.get("events", []) if is_tracked_event(e)]
+        evs = [e for e in js.get("events", []) if is_tracked_event(e)
+               and not any(c["team"].get("abbreviation") in (None, "", "TBD") for c in e["competitions"][0]["competitors"])]   # undecided playoff slots
         finals, all_done = [], bool(evs)
         for e in evs:
             st = e["status"]["type"]["name"]
@@ -117,7 +123,7 @@ def discover_games():
         out.update({g: w for g in finals})
         last = max((dt.datetime.fromisoformat(e["date"].replace("Z", "+00:00")) for e in evs), default=now)
         if all_done and (now - last).days >= 2:
-            cache[str(w)] = finals
+            cache[ckey] = finals
         if not evs and w > 1:  # schedule not published beyond here
             pass
         time.sleep(0.2)
