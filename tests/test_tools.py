@@ -43,10 +43,22 @@ class Parity(unittest.TestCase):
             pd = prop(lg)
             for seed, kw in ((1, {}), (2, {"share": .6}), (3, {"every_player": True})):
                 lines = sample_lines(pd, seed, **kw)
-                for size in (None, 2, 3, 5, 99, "x"):       # None / out of range / junk mean the league maximum
+                # None / out of range / junk mean the maximum; a list is one size per set (1 to 6 sets)
+                for size in (None, 2, 3, 99, "x", [3], [2, 5], [4, 2, 6], [6, 6, 6, 6, 6, 6], [2] * 9):
                     a, b = ref.compute_sets(pd, lines, lg, size), js("computeSets", pd, lines, lg, size)
                     self.assertEqual(a, b, f"{lg} seed {seed} size {size}")
-                self.assertTrue(a["set1"], f"{lg} seed {seed}: sample produced no picks")
+                self.assertTrue(a["sets"][0], f"{lg} seed {seed}: sample produced no picks")
+                # swaps: one legal swap per set, plus stale and illegal ones that must be ignored
+                size = [4, 3, 2]; base = ref.compute_sets(pd, lines, lg, size); swaps = {}
+                for i in range(3):
+                    if not base["sets"][i]: continue
+                    out = base["sets"][i][-1]["key"]; opts = js("swapOptions", pd, lines, lg, size, swaps, i, out)
+                    if opts: swaps[str(i)] = {out: opts[0]["key"]}
+                swaps.setdefault("0", {})["nobody|Points"] = "nobody|Points"
+                if len(base["sets"][0]) > 1: swaps["0"][base["sets"][0][0]["key"]] = base["sets"][0][1]["key"]
+                a, b = ref.compute_sets(pd, lines, lg, size, swaps), js("computeSets", pd, lines, lg, size, swaps)
+                self.assertEqual(a, b, f"{lg} seed {seed} swaps {swaps}")
+                self.assertGreaterEqual(a["stale"], 1)
 
     def test_slip_identical_all_leagues(self):
         for lg in ("nba", "nfl", "cfb"):
@@ -66,46 +78,66 @@ class Rules(unittest.TestCase):
 
     def run_sets(self, lines, lg="nba"): return js("computeSets", self.pd, lines, lg)
 
+    def assert_rules(self, res, where):
+        seen = set()
+        for i, st_ in enumerate(res["sets"]):
+            self.assertLessEqual(len(st_), res["sizes"][i], where)
+            ids = [p["id"] for p in st_]; self.assertEqual(len(ids), len(set(ids)), f"{where} set {i+1} repeats a player")
+            for p in st_:
+                self.assertNotIn(p["key"], seen, f"{where} same player+category in two sets"); seen.add(p["key"])
+
     def test_no_repeats_and_no_cross_set_clash(self):
         for lg in ("nba", "nfl", "cfb"):
             pd = prop(lg)
             for seed in (1, 2, 3):
-                res = js("computeSets", pd, sample_lines(pd, seed, every_player=(seed == 3)), lg)
-                n = ref.PICKS[lg]
-                self.assertLessEqual(len(res["set1"]), n); self.assertLessEqual(len(res["set2"]), n)
-                for s in ("set1", "set2"):
-                    names = [(p["player"], p["team"]) for p in res[s]]
-                    self.assertEqual(len(names), len(set(names)), f"{lg} {s} repeats a player")
-                k1 = {(p["player"], p["team"]): p["category"] for p in res["set1"]}
-                for p in res["set2"]:
-                    self.assertNotEqual(k1.get((p["player"], p["team"])), p["category"], f"{lg} same player+category in both sets")
-                for b in res["backups"]:
-                    key = (b["player"], b["team"]); c2 = {(p["player"], p["team"]): p["category"] for p in res["set2"]}
-                    in1, in2 = key in k1, key in c2
-                    if b["use"] == "Either set": self.assertFalse(in1 or in2)
-                    elif b["use"] == "Set 1 only": self.assertTrue(not in1 and in2 and c2[key] != b["category"])
-                    elif b["use"] == "Set 2 only": self.assertTrue(in1 and not in2 and k1[key] != b["category"])
-                    else: self.fail(b["use"])
-                self.assertEqual(len({(b["player"], b["team"]) for b in res["backups"]}), len(res["backups"]))
+                lines = sample_lines(pd, seed, every_player=(seed == 3))
+                for count in range(1, 7):
+                    res = js("computeSets", pd, lines, lg, [ref.PICKS[lg]] * count); where = f"{lg} {seed} x{count}"
+                    self.assertEqual(len(res["sets"]), count); self.assert_rules(res, where)
+                    used = {p["key"] for s_ in res["sets"] for p in s_}
+                    for b in res["backups"]:
+                        self.assertNotIn(b["key"], used, where)
+                        self.assertFalse(all(any(p["id"] == b["id"] for p in s_) for s_ in res["sets"]), where)
+                    self.assertEqual(len({b["id"] for b in res["backups"]}), len(res["backups"]))
 
-    def test_set_size_two_to_max(self):
+    def test_each_set_has_its_own_size_and_adding_sets_keeps_the_earlier_ones(self):
         for lg in ("nba", "nfl", "cfb"):
             pd = prop(lg); mx = ref.PICKS[lg]; lines = sample_lines(pd, 3, every_player=True)
             self.assertEqual(js("setSize", lg, 1), mx); self.assertEqual(js("setSize", lg, mx + 1), mx)
-            for n in range(2, mx + 1):
-                res = js("computeSets", pd, lines, lg, n)
-                self.assertEqual((res["size"], len(res["set1"]), len(res["set2"])), (n, n, n), f"{lg} size {n}")
-                self.assertEqual(len(res["backups"]), 4)
-            # a smaller set is the top of the bigger one
-            big, small = js("computeSets", pd, lines, lg, mx), js("computeSets", pd, lines, lg, 2)
-            self.assertEqual([p["id"] for p in small["set1"]], [p["id"] for p in big["set1"]][:2])
+            sizes = [2, mx, 3, 4, 2, 5]
+            res = js("computeSets", pd, lines, lg, sizes)
+            self.assertEqual([len(s_) for s_ in res["sets"]], sizes); self.assertEqual(len(res["backups"]), 4)
+            for count in range(1, 6):
+                self.assertEqual(js("computeSets", pd, lines, lg, sizes[:count])["sets"], res["sets"][:count], f"{lg} {count}")
+            self.assertEqual(len(js("computeSets", pd, lines, lg, [3] * 9)["sets"]), 6)
+
+    def test_every_offered_swap_is_legal(self):
+        for lg in ("nba", "nfl", "cfb"):
+            pd = prop(lg); lines = sample_lines(pd, 2, share=.6); sizes = [4, 3, 5]
+            base = js("computeSets", pd, lines, lg, sizes)
+            for i, st_ in enumerate(base["sets"]):
+                out = st_[0]["key"]; opts = js("swapOptions", pd, lines, lg, sizes, {}, i, out)
+                self.assertTrue(opts, f"{lg} set {i+1}")
+                self.assertNotIn(out, [o["key"] for o in opts])
+                for o in opts:
+                    res = js("computeSets", pd, lines, lg, sizes, {str(i): {out: o["key"]}})
+                    self.assertEqual(res["stale"], 0, (lg, i, o["key"])); self.assertEqual(res["sets"][i][0]["key"], o["key"])
+                    self.assertEqual(res["sets"][i][0]["swappedFrom"], out); self.assert_rules(res, f"{lg} swap {o['key']}")
+                    for a, other in enumerate(res["sets"]):
+                        if a != i: self.assertEqual(other, base["sets"][a])
+            self.assertEqual(js("swapOptions", pd, lines, lg, sizes, {}, 0, "nobody|Points"), [])
+            # the replaced pick is no longer in the set (lines or data changed): the chosen pick still goes in, in the weakest slot
+            out = base["sets"][0][0]["key"]; pick = js("swapOptions", pd, lines, lg, sizes, {}, 0, out)[0]["key"]
+            res = js("computeSets", pd, lines, lg, sizes, {"0": {"gone|Points": pick}})
+            self.assertEqual((res["stale"], res["sets"][0][-1]["key"], len(res["sets"][0])), (0, pick, len(base["sets"][0])))
+            self.assertEqual(res, ref.compute_sets(pd, lines, lg, sizes, {"0": {"gone|Points": pick}})); self.assert_rules(res, f"{lg} moved")
 
     def test_lines_detail_and_membership(self):
         for lg in ("nba", "nfl", "cfb"):
             pd = prop(lg); lines = sample_lines(pd, 2, share=.6)
             res = js("computeSets", pd, lines, lg, 4)
-            for sec, label in (("set1", "Set 1"), ("set2", "Set 2")):
-                for p in res[sec]:
+            for sec, label in ((0, "Set 1"), (1, "Set 2")):
+                for p in res["sets"][sec]:
                     self.assertIn(label, res["member"][p["id"]][p["category"]])
                     self.assertEqual(res["detail"][p["id"]][p["category"]]["safety"], p["safety"])
                     self.assertEqual(res["detail"][p["id"]][p["category"]]["side"], p["side"])
@@ -138,17 +170,17 @@ class Rules(unittest.TestCase):
             for e in lines.values():
                 for c in e.values(): c["only"] = True
             res = js("computeSets", pd, lines, lg)
-            for sec in ("set1", "set2", "backups"):
-                for p in res[sec]: self.assertEqual(p["side"], "Over")
+            for picks in res["sets"] + [res["backups"]]:
+                for p in picks: self.assertEqual(p["side"], "Over")
             names_out = {(r["player"], r["team"]) for r in pd["rows"] if r["id"] in out_ids}
-            for sec in ("set1", "set2", "backups"):
-                for p in res[sec]: self.assertNotIn((p["player"], p["team"]), names_out)
+            for picks in res["sets"] + [res["backups"]]:
+                for p in picks: self.assertNotIn((p["player"], p["team"]), names_out)
             self.assertTrue(res["leftOut"])
 
     def test_blank_lines_ignored(self):
         r = next(x for x in self.pd["rows"] if x["avail"] == "" and len(x["blocks"][0]) >= 5)
         res = self.run_sets({r["id"]: {c: {"line": "", "only": False} for c in self.cats}})
-        self.assertEqual((res["nWith"], res["set1"], res["set2"], res["backups"]), (0, [], [], []))
+        self.assertEqual((res["nWith"], res["sets"][0], res["sets"][1], res["backups"]), (0, [], [], []))
         res = self.run_sets({r["id"]: {self.cats[0]: {"line": " ", "only": True}}})
         self.assertEqual(res["nWith"], 0)
 

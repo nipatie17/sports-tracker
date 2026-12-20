@@ -57,6 +57,16 @@ td.hi{background:#C6EFCE!important;color:#006100;font-weight:600}
 .tags{font-size:12px;color:#333;margin:0 0 4px}
 .size{display:flex;gap:8px;align-items:center;margin:8px 10px}
 .size select{padding:6px;font:inherit}
+.sh.sx,.bd.sx{background:#B4C7E7;color:#111}
+.shead{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px}
+table.picks tbody tr{cursor:pointer}table.picks tr.sel td{background:#fff3c4}
+.chg,.linebtn{font:inherit;padding:4px 8px;border:1px solid #9aa3b2;border-radius:6px;background:#fff;color:#111;cursor:pointer;white-space:nowrap}
+.linebtn{text-decoration:underline dotted;min-width:52px}
+.lineedit{font:inherit;width:70px;padding:4px}
+.swap{margin:4px 10px 10px;padding:8px;border:1px solid #9aa3b2;border-radius:8px;background:#fafbfd;color:#111}
+.swap .opt{display:block;width:100%;text-align:left;margin:4px 0}
+.swap .bar{margin:6px 0 0;padding:0}
+.btn.danger{color:#a40000}
 .wrap.free{max-height:none}
 .sh{margin:14px 10px 4px;padding:4px 8px;border-radius:4px;font-size:15px}
 .sh.s1{background:#A9D18E}.sh.s2{background:#FFD966}.sh.s3{background:#D9D9D9}

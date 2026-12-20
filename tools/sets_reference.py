@@ -71,8 +71,13 @@ def make_pick(row, cat, side, line, st, sc, use=None):
     return p
 
 
-def compute_sets(prop, lines, league, size=None):
-    N = set_size(league, size); cats = [c[0] for c in prop["cats"]]
+def set_sizes(league, sizes):
+    a = list(sizes[:6]) if isinstance(sizes, list) and sizes else [sizes, sizes]
+    return [set_size(league, n) for n in a]
+
+
+def compute_sets(prop, lines, league, sizes=None, swaps=None):
+    N = set_sizes(league, sizes); cats = [c[0] for c in prop["cats"]]
     used = [r for r in prop["rows"] if any(c in lines.get(r["id"], {}) and not blank(lines[r["id"]][c].get("line")) for c in cats)]
     total = len(used); used = used[:CAP]
     people = []
@@ -88,28 +93,53 @@ def compute_sets(prop, lines, league, size=None):
             if not e.get("only"): cand.append(("Under", safety(st["un"], st["n"], st["un10"], st["n10"], q)))
             sd, sc = max(cand, key=lambda t: t[1])        # max keeps the first on a tie -> Over
             if sc > 0: scores[k] = sc; side[k] = sd
-        best = max(scores, key=lambda k: (scores[k], -k)) if scores else None
-        rest = {k: v for k, v in scores.items() if k != best}
-        second = max(rest, key=lambda k: (rest[k], -k)) if rest else None
-        people.append(dict(row=row, idx=idx, scores=scores, side=side, sts=sts, c1=best, c2=second, in1=False, in2=False))
+        people.append(dict(row=row, idx=idx, scores=scores, side=side, sts=sts))
 
-    def top(key, n):
-        ok = [p for p in people if key(p) is not None]
-        return sorted(ok, key=lambda p: (-key(p), p["idx"]))[:n]
-    s1 = lambda p: p["scores"][p["c1"]] if p["c1"] is not None else None
-    s2 = lambda p: p["scores"][p["c2"]] if p["c2"] is not None else None
-    set1 = top(s1, N)
-    for p in set1: p["in1"] = True
-    set2 = top(lambda p: s2(p) if p["in1"] else s1(p), N)
-    for p in set2: p["in2"] = True
-    back = top(lambda p: None if p["in1"] and p["in2"] else (s2(p) if p["in1"] or p["in2"] else s1(p)), BACKUPS)
+    def best(p, skip):
+        ok = [k for k in p["scores"] if k not in skip]
+        return max(ok, key=lambda k: (p["scores"][k], -k)) if ok else None
 
-    def build(p, k, use=None):
+    def top(pairs, n):
+        ok = [(p, k) for p, k in pairs if k is not None]
+        return sorted(ok, key=lambda t: (-t[0]["scores"][t[1]], t[0]["idx"]))[:n]
+
+    taken = [set() for _ in people]; slots = []
+    for n in N:
+        chosen = top([(p, best(p, taken[p["idx"]])) for p in people], n)
+        for p, k in chosen: taken[p["idx"]].add(k)
+        slots.append([(p, k, "") for p, k in chosen])
+    key_of = lambda p, k: p["row"]["id"] + "|" + cats[k]
+    stale = 0
+    for i, cur in enumerate(slots):
+        for out, inn in (swaps or {}).get(str(i), {}).items():
+            j = next((j for j, (p, k, _) in enumerate(cur) if key_of(p, k) == out), None)
+            pid, _, cname = inn.rpartition("|")
+            q = next((p for p in people if p["row"]["id"] == pid), None)
+            k = cats.index(cname) if cname in cats else None
+            if j is None and q is not None and k in q["scores"]:
+                if any(key_of(p, kk) == inn for p, kk, _ in cur): continue
+                j = next((b for b in range(len(cur) - 1, -1, -1) if not cur[b][2]), None)
+            ok = j is not None and q is not None and k in q["scores"] and all(
+                (a == i and b == j) or x is not q or (a != i and xk != k) for a, st_ in enumerate(slots) for b, (x, xk, _) in enumerate(st_))
+            if ok: cur[j] = (q, k, out)
+            else: stale += 1
+
+    def free(p): return [i + 1 for i, cur in enumerate(slots) if all(x is not p for x, _, _ in cur)]
+
+    def use_of(p):
+        f = free(p)
+        if len(f) == len(N) and len(N) > 1: return "Either set" if len(N) == 2 else "Any set"
+        return f"Set {f[0]} only" if len(f) == 1 else "Sets " + ", ".join(map(str, f))
+
+    back = top([(p, best(p, {k for cur in slots for x, k, _ in cur if x is p}) if free(p) else None) for p in people], BACKUPS)
+
+    def build(p, k, frm="", use=None):
         e = lines[p["row"]["id"]][cats[k]]
-        return make_pick(p["row"], cats[k], p["side"][k], e["line"], p["sts"][k], p["scores"][k], use)
-    s1p = [build(p, p["c1"]) for p in set1]
-    s2p = [build(p, p["c2"] if p["in1"] else p["c1"]) for p in set2]
-    bkp = [build(p, p["c2"] if (p["in1"] or p["in2"]) else p["c1"], "Set 2 only" if p["in1"] else "Set 1 only" if p["in2"] else "Either set") for p in back]
+        d = make_pick(p["row"], cats[k], p["side"][k], e["line"], p["sts"][k], p["scores"][k], use)
+        d.update(key=key_of(p, k), swappedFrom=frm)
+        return d
+    sets = [[build(p, k, frm) for p, k, frm in cur] for cur in slots]
+    bkp = [build(p, k, "", use_of(p)) for p, k in back]
     detail, member = {}, {}
     for p in people:
         for k, c in enumerate(cats):
@@ -117,13 +147,14 @@ def compute_sets(prop, lines, league, size=None):
             if k in p["scores"]: d = dict(side=p["side"][k], safety=int((p["scores"][k] * 100 + F(1, 2)) // 1), why="")
             else: d = dict(side="", safety=None, why="Out" if p["row"].get("avail") == "OUT" else "Under 3 games" if p["sts"][k]["n"] < 3 else "Too low")
             detail.setdefault(p["row"]["id"], {})[c] = d
-    for lst, label in ((s1p, lambda x: "Set 1"), (s2p, lambda x: "Set 2"), (bkp, lambda x: f"Backup ({x['use']})")):
-        for x in lst: member.setdefault(x["id"], {}).setdefault(x["category"], []).append(label(x))
+    for n, lst in enumerate(sets, 1):
+        for x in lst: member.setdefault(x["id"], {}).setdefault(x["category"], []).append(f"Set {n}")
+    for x in bkp: member.setdefault(x["id"], {}).setdefault(x["category"], []).append(f"Backup ({x['use']})")
     return dict(
-        size=N, nWith=total, capped=total > CAP, detail=detail, member=member,
-        set1=s1p, set2=s2p, backups=bkp,
+        sizes=N, nWith=total, capped=total > CAP, detail=detail, member=member,
+        sets=sets, backups=bkp, stale=stale,
         leftOut=[f"{p['row']['player']} ({p['row']['team']})" for p in people if p["row"].get("avail") == "OUT"],
-        leftShort=[f"{p['row']['player']} ({p['row']['team']})" for p in people if p["c1"] is None and p["row"].get("avail") != "OUT"])
+        leftShort=[f"{p['row']['player']} ({p['row']['team']})" for p in people if not p["scores"] and p["row"].get("avail") != "OUT"])
 
 
 def slip_leg(prop, pid, cat, line, typ):

@@ -61,8 +61,15 @@
     const max = CFG[league].picks, n = Math.floor(Number(size));
     return Number.isFinite(n) && n >= 2 && n <= max ? n : max;
   }
-  function computeSets(prop, lines, league, size) {
-    const N = setSize(league, size), cats = prop.cats.map(c => c[0]), K = cats.length;
+  /* sizes: an array with one entry per set (1 to 6 sets, each 2..max picks). A single number or nothing means two sets of that size. */
+  const MAX_SETS = 6, OPTIONS = 8;
+  function setSizes(league, sizes) {
+    const a = Array.isArray(sizes) && sizes.length ? sizes.slice(0, MAX_SETS) : [sizes, sizes];
+    return a.map(n => setSize(league, n));
+  }
+  /* The automatic sets, then the user's swaps on top. swaps = {"<set index>": {"<id>|<category>" taken out: "<id>|<category>" put in}} */
+  function buildSets(prop, lines, league, sizes, swaps) {
+    const N = setSizes(league, sizes), cats = prop.cats.map(c => c[0]), K = cats.length;
     const withLines = [];
     prop.rows.forEach(r => { const e = lines[r.id]; if (e && cats.some(c => e[c] && !blank(e[c].line))) withLines.push(r); });
     const used = withLines.slice(0, CAP);
@@ -83,20 +90,46 @@
         if (best && best.num <= 0) best = null;      // a score of 0 or less is never picked (side stays blank in the sheet)
         S.push(best); info.push({ st, side });
       }
-      const pickBest = skip => { let b = -1; for (let k = 0; k < K; k++) if (k !== skip && S[k] && (b < 0 || cmpScore(S[k], S[b]) > 0)) b = k; return b; };
-      const c1 = pickBest(-1), c2 = c1 < 0 ? -1 : pickBest(c1);
-      return { row, idx, S, info, c1, c2, in1: false, in2: false };
+      return { row, idx, S, info };
     });
-    const top = (list, key, n) => list.filter(p => key(p)).sort((a, b) => cmpScore(key(b), key(a)) || a.idx - b.idx).slice(0, n);
-    const s1 = p => p.c1 >= 0 ? p.S[p.c1] : null, s2 = p => p.c2 >= 0 ? p.S[p.c2] : null;
-    const set1 = top(P, s1, N); set1.forEach(p => p.in1 = true);
-    const v2 = p => p.in1 ? s2(p) : s1(p);
-    const set2 = top(P, v2, N); set2.forEach(p => p.in2 = true);
-    const vB = p => (p.in1 && p.in2) ? null : (p.in1 || p.in2) ? s2(p) : s1(p);
-    const back = top(P, vB, BACKUPS);
+    const best = (p, skip) => { let b = -1; for (let k = 0; k < K; k++) if (!skip.has(k) && p.S[k] && (b < 0 || cmpScore(p.S[k], p.S[b]) > 0)) b = k; return b; };
+    const top = (list, n) => list.filter(x => x.k >= 0).sort((a, b) => cmpScore(b.p.S[b.k], a.p.S[a.k]) || a.p.idx - b.p.idx).slice(0, n);
+    const taken = P.map(() => new Set());                       // categories each player already has in an earlier set
+    const slots = N.map(n => {
+      const chosen = top(P.map(p => ({ p, k: best(p, taken[p.idx]), from: "" })), n);
+      chosen.forEach(x => taken[x.p.idx].add(x.k));
+      return chosen;
+    });
+    const keyOf = x => x.p.row.id + "|" + cats[x.k];
+    const find = key => { const at = String(key).lastIndexOf("|"), p = P.find(q => q.row.id === key.slice(0, at)), k = cats.indexOf(key.slice(at + 1)); return p && k >= 0 && p.S[k] ? { p, k } : null; };
+    // may (p, k) sit in set i in place of slot j?  No player twice in a set; no player-category in two sets.
+    const allowed = (i, j, p, k) => slots.every((set, a) => set.every((x, b) => (a === i && b === j) || x.p !== p || (a !== i && x.k !== k)));
+    let stale = 0;
+    slots.forEach((set, i) => Object.entries((swaps || {})[i] || {}).forEach(([out, inn]) => {
+      let j = set.findIndex(x => keyOf(x) === out); const c = find(inn);
+      if (j < 0 && c) {                 // the pick being replaced has moved on (a line or the data changed): keep the chosen one anyway
+        if (set.some(x => keyOf(x) === inn)) return;
+        for (let b = set.length - 1; b >= 0; b--) if (!set[b].from) { j = b; break; }      // in place of the weakest automatic pick
+      }
+      if (j >= 0 && c && allowed(i, j, c.p, c.k)) set[j] = { p: c.p, k: c.k, from: out };
+      else stale++;
+    }));
     const build = (p, k, use) => makePick(p.row, cats, k, p.info[k].side, (lines[p.row.id][cats[k]].line), p.info[k].st, p.S[k], use);
-    const s1p = set1.map(p => build(p, p.c1)), s2p = set2.map(p => build(p, p.in1 ? p.c2 : p.c1));
-    const bkp = back.map(p => build(p, (p.in1 || p.in2) ? p.c2 : p.c1, p.in1 ? "Set 2 only" : p.in2 ? "Set 1 only" : "Either set"));
+    const picked = (x) => Object.assign(build(x.p, x.k), { key: keyOf(x), swappedFrom: x.from });
+    return { N, cats, P, slots, withLines, stale, best, top, keyOf, allowed, build, picked };
+  }
+
+  function computeSets(prop, lines, league, sizes, swaps) {
+    const b = buildSets(prop, lines, league, sizes, swaps), { N, cats, P, slots, withLines } = b, count = N.length;
+    const freeSets = p => N.map((_, i) => i).filter(i => !slots[i].some(x => x.p === p));
+    const back = b.top(P.map(p => ({ p, k: freeSets(p).length ? b.best(p, new Set([].concat(...slots).filter(x => x.p === p).map(x => x.k))) : -1 })), BACKUPS);
+    const useOf = p => {
+      const f = freeSets(p).map(i => i + 1);
+      if (f.length === count && count > 1) return count === 2 ? "Either set" : "Any set";
+      return f.length === 1 ? "Set " + f[0] + " only" : "Sets " + f.join(", ");
+    };
+    const sets = slots.map(set => set.map(b.picked));
+    const bkp = back.map(x => Object.assign(b.build(x.p, x.k, useOf(x.p)), { key: b.keyOf(x), swappedFrom: "" }));
     // detail: every player-category with a numeric line (side and safety, or why it cannot be picked)
     // member: where each player-category landed ("Set 1", "Set 2", "Backup (Set 1 only)" ...)
     const detail = {}, member = {};
@@ -108,13 +141,25 @@
       (detail[p.row.id] = detail[p.row.id] || {})[c] = d;
     }));
     const mark = (list, label) => list.forEach(x => { const m = (member[x.id] = member[x.id] || {}); (m[x.category] = m[x.category] || []).push(label(x)); });
-    mark(s1p, () => "Set 1"); mark(s2p, () => "Set 2"); mark(bkp, x => "Backup (" + x.use + ")");
+    sets.forEach((s, i) => mark(s, () => "Set " + (i + 1))); mark(bkp, x => "Backup (" + x.use + ")");
     return {
-      size: N, nWith: withLines.length, capped: withLines.length > CAP, detail, member,
-      set1: s1p, set2: s2p, backups: bkp,
+      sizes: N, nWith: withLines.length, capped: withLines.length > CAP, detail, member,
+      sets, backups: bkp, stale: b.stale,
       leftOut: P.filter(p => p.row.avail === "OUT").map(p => p.row.player + " (" + p.row.team + ")"),
-      leftShort: P.filter(p => p.c1 < 0 && p.row.avail !== "OUT").map(p => p.row.player + " (" + p.row.team + ")")
+      leftShort: P.filter(p => p.row.avail !== "OUT" && b.best(p, new Set()) < 0).map(p => p.row.player + " (" + p.row.team + ")")
     };
+  }
+
+  /* what could replace the pick `outKey` in set i without breaking the rules: each player's best eligible category, safest first */
+  function swapOptions(prop, lines, league, sizes, swaps, i, outKey) {
+    const b = buildSets(prop, lines, league, sizes, swaps), set = b.slots[i] || [], j = set.findIndex(x => b.keyOf(x) === outKey);
+    if (j < 0) return [];
+    const list = b.P.map(p => {
+      const skip = new Set();
+      for (let k = 0; k < b.cats.length; k++) if (!b.allowed(i, j, p, k) || p.row.id + "|" + b.cats[k] === outKey) skip.add(k);
+      return { p, k: b.best(p, skip) };
+    });
+    return b.top(list, OPTIONS).map(x => Object.assign(b.build(x.p, x.k), { key: b.keyOf(x) }));
   }
 
   /* one Slip Checker leg; null when the player, category or numeric line is missing */
@@ -190,6 +235,6 @@
     if (row.avail === "OUT") e = "Out";
     return { expected: e, usually };
   }
-  const api = { startInfo, setSize, clearLines, exportLines, parseImport, CAP, BACKUPS, CFG, isNum, blank, stats, computeSets, slipLeg, slipSummary, pctText, safetyPct };
+  const api = { startInfo, setSize, setSizes, swapOptions, clearLines, exportLines, parseImport, CAP, BACKUPS, CFG, isNum, blank, stats, computeSets, slipLeg, slipSummary, pctText, safetyPct };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PropTools = api;
 })(typeof window !== "undefined" ? window : this);
