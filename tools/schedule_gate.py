@@ -17,7 +17,7 @@ LEAGUES = {
     "nba": dict(window=(None, dt.date(2027, 4, 19)),                  script="nba_tracker/tracker.py", env="nba", data="nba_tracker/data"),
     "nfl": dict(window=(None, dt.date(2027, 1, 12)),                  script="nfl_tracker/tracker.py", env="nfl", data="nfl_tracker/data"),
     "cfb": dict(window=(None, dt.date(2027, 1, 31)),                  script="nfl_tracker/tracker.py", env="cfb", data="nfl_tracker/cfb/data"),
-    "cbb": dict(window=(dt.date(2026, 12, 28), dt.date(2027, 3, 14)), script="nba_tracker/tracker.py", env="cbb", data="nba_tracker/cbb/data"),
+    "cbb": dict(window=(None, dt.date(2027, 3, 14)),                  script="nba_tracker/tracker.py", env="cbb", data="nba_tracker/cbb/data"),
 }
 def entry(lg):
     c = LEAGUES[lg]

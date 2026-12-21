@@ -11,10 +11,10 @@ def leagues(*a, **k): return [e["league"] for e in g.decide(*a, **k)[0]]
 class Gate(unittest.TestCase):
     def test_a_late_scheduled_run_still_updates(self):
         for hour in range(24):    # GitHub can start a run many hours late: the time of day must not matter
-            self.assertEqual(leagues("schedule", now=at(2026, 12, 13, hour)), ["nba", "nfl", "cfb"], hour)
+            self.assertEqual(leagues("schedule", now=at(2026, 12, 13, hour)), ["nba", "nfl", "cfb", "cbb"], hour)
 
     def test_season_windows(self):
-        self.assertEqual(leagues("schedule", now=at(2026, 12, 28, 9)), ["nba", "nfl", "cfb", "cbb"])
+        self.assertEqual(leagues("schedule", now=at(2026, 12, 21, 9)), ["nba", "nfl", "cfb", "cbb"])      # college basketball has no start date any more
         self.assertEqual(leagues("schedule", now=at(2027, 1, 15, 9)), ["nba", "cfb", "cbb"])
         self.assertEqual(leagues("schedule", now=at(2027, 3, 15, 9)), ["nba"])
         self.assertEqual(leagues("schedule", now=at(2027, 4, 20, 9)), [])

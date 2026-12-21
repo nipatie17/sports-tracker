@@ -25,7 +25,7 @@ Season windows for GitHub's own schedule:
 | NBA | through April 19, 2027 |
 | NFL | through January 12, 2027 |
 | College football | through January 31, 2027 |
-| College basketball | December 28, 2026 to March 14, 2027 |
+| College basketball | now through March 14, 2027 |
 
 **GitHub's own schedule is not punctual.** On December 12-13, 2026 its runs started 8 to 15 hours late, which is why the cron-job.org timer was added. When you need current data right away, use **Update now** (top right of each page): a run you start yourself begins right away.
 
@@ -58,7 +58,7 @@ A run takes about 2 minutes for NBA and NFL, and 10 minutes or more for college 
 
 ## 4. Was today skipped, and why?
 
-There is no longer a check on how many games are on today's slate. The site refreshes on every run where something changed. The one check left is the sample-size minimum: nothing is published for a league until every team has played enough games (NBA 15, NFL 6, college football 6, college basketball 12). Before that point new games are still saved, but the site keeps showing the previous refresh. To see the reason:
+There is no longer a check on how many games are on today's slate. The site refreshes on every run where something changed. The one check left is the sample-size minimum: nothing is published for a league until every team has played enough games (NBA 15, NFL 6, college football 6; college basketball has no minimum since December 21, 2026). Before that point new games are still saved, but the site keeps showing the previous refresh. To see the reason:
 1. Open the Actions page (link above) and tap the latest run.
 2. Tap the league's job, then the step called **Export site data**.
 3. A line such as `[cbb] skipped by gate, site keeps previous data: sample-size gate: every team must have 12+ games` gives the reason.

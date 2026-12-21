@@ -29,7 +29,7 @@ PROFILES = {
     # Conference ids: 2 ACC, 3 A-10, 4 Big East, 7 Big Ten, 8 Big 12, 21 Pac-12, 23 SEC, 29 WCC, 44 Mountain West, 62 AAC.
     "cbb": dict(label="College Basketball", espn="https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball", season_start=dt.date(2026, 11, 1),
                 season_year=2027, title="College Basketball 2026-27 Player & Game Tracker", sb_params={"groups": "50", "limit": 400},
-                tracked_conf={"2", "3", "4", "7", "8", "21", "23", "29", "44", "62"}, subdir="cbb", min_team_games=12),
+                tracked_conf={"2", "3", "4", "7", "8", "21", "23", "29", "44", "62"}, subdir="cbb", min_team_games=0),     # owner removed the sample-size gate for college basketball on 2026-12-21
 }
 PROF = PROFILES[LEAGUE]
 DATA = ROOT / PROF["subdir"] / "data" if PROF["subdir"] else ROOT / "data"
