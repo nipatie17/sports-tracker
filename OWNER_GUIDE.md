@@ -5,7 +5,7 @@ Plain-language notes for running the sports tracker site. You do not need to wri
 ## 1. Where the site is
 
 - Site: **https://nipatie17.github.io/sports-tracker/**
-- Pages: `nba.html`, `nfl.html`, `cfb.html` (use the buttons at the top to switch). College Basketball is a greyed-out button for now.
+- Pages: `nba.html`, `nfl.html`, `cfb.html`, `cbb.html` (use the buttons at the top to switch). College Basketball shows tables only: no Lines, Sets or Slip Checker.
 - The site is public to anyone who has the link. It is not listed anywhere and tells search engines to ignore it, but it has no password.
 - The code and all logged games live in a public GitHub repository: https://github.com/nipatie17/sports-tracker
 
@@ -101,7 +101,6 @@ Open Claude Code in your tracker folder and describe the change in plain words. 
 
 - "Change the green highlight to 85 or higher."
 - "Add a Last 10 column to the Lines tab."
-- "Turn on the College Basketball page."
 
 Claude Code will tell you before it changes a number, a threshold or a rule, and it will ask before anything that needs your GitHub login. Changes to the site appear after it saves them to GitHub (the site redeploys automatically).
 
@@ -112,5 +111,5 @@ Claude Code will tell you before it changes a number, a threshold or a rule, and
 - **Sets, Lines and starters (added December 15, 2026):** Sets has a "Picks in each set" menu from 2 up to the maximum (8 NBA/NFL, 6 college football); it is remembered per league in your browser. Each Lines box shows where that player landed ("Set 1", "Set 2", "Backup") with the pick side and Safety score, updating as you type. Sets shows Avg, Floor and Ceiling (a star means the plain season P10/P90 because no next-game figure exists). NBA "Expected to start" is his last 5 games (ESPN publishes no lineup ahead of time); NFL comes from ESPN's depth chart, fetched on each NFL run; college football has no starter data.
 - **Sets controls (added December 20, 2026):** choose 1 to 6 sets, and a pick count for each set. Tap a row to swap in another pick (only swaps that keep the rules are offered) or clear that line, which also clears it on Lines. Tap a line number to edit it. "Reset all swaps" returns to the automatic picks without touching your lines.
 - **All categories stay in play:** the old rule that dropped a category for the season (it had dropped 3PM and AST) is retired. 3PM is also on the NBA Lines tab.
-- **College basketball:** its games are being saved, but it has no page on the site yet. Ask Claude Code to turn it on once the season data is flowing.
+- **College basketball:** its page (`cbb.html`) has been on since December 21, 2026, with tables only. It runs with no start date and no game minimum, so early-season numbers rest on small samples.
 - **Tie order:** rows that tie in a table now appear in the same order every run. This is fixed on purpose so that a re-run with no new games changes nothing.

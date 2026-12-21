@@ -6,7 +6,7 @@ const FIRST=["upcoming_players","upcoming_games","@lines","@sets","@slip","dashb
 const NAMES={upcoming_players:"Upcoming Players",upcoming_games:"Upcoming Games",qb_receiver_connections:"QB-Receiver Connections",
   player_vs_opponent:"Player vs Opponent",with_without_teammate:"With/Without Teammate",player_game_log:"Player Game Log",
   "@lines":"Lines","@sets":"Sets","@slip":"Slip Checker"};
-const GREEN_TABLES=new Set(LEAGUE==="nba"?["players"]:["passing","rushing","receiving","combo"]);
+const GREEN_TABLES=new Set(LEAGUE==="nba"||LEAGUE==="cbb"?["players"]:["passing","rushing","receiving","combo"]);
 const PAGE=200;
 const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
@@ -25,7 +25,7 @@ async function init(){
     if(meta.status==="sheet_skipped"&&false){}
     if(m.upcoming_note){const d=el("details"),s=el("summary","","Upcoming note");d.append(s,el("div","note",m.upcoming_note));info.append(d)}
     const have=new Set(index.map(t=>t.name));
-    const order=FIRST.filter(n=>n[0]==="@"||have.has(n));
+    const order=FIRST.filter(n=>n[0]==="@"?LEAGUE!=="cbb":have.has(n));   // college basketball has tables only: no Lines/Sets/Slip
     const rest=index.map(t=>t.name).filter(n=>!FIRST.includes(n));
     tabs=[...order,...rest];
     const nav=$("#tabs");
