@@ -655,16 +655,16 @@ def build_tables(games, pg, ast, unast):
     for team in sorted(set(games.home) | set(games.away)):
         d = games[(games.home == team) | (games.away == team)].sort_values("date")
         own = np.where(d.home == team, d.home_score, d.away_score); opp = np.where(d.home == team, d.away_score, d.home_score)
-        c = consistency_block(d["total"]); o = consistency_block(pd.Series(own)); a_ = consistency_block(pd.Series(opp))
+        c = consistency_block(pd.Series(own)); a_ = consistency_block(pd.Series(opp))      # c = the team's OWN points per game (not both teams combined)
         tt_rows.append({"Team": team, "GP": len(d), "W": int((own > opp).sum()), "L": int((own < opp).sum()),
-                        "Avg Combined Total": c["mean"], "Median Total": c["median"], "Total Std": c["std"], "Total CV": c["cv"],
+                        "Avg Team Total": c["mean"], "Median Total": c["median"], "Total Std": c["std"], "Total CV": c["cv"],
                         "Total Consistency (0-100)": c["consistency_score"], "Lowest Total": c["min"], "Highest Total": c["max"],
-                        "Avg Pts Scored": o["mean"], "Pts Scored Std": o["std"], "Avg Pts Allowed": a_["mean"], "Pts Allowed Std": a_["std"],
-                        "Home Avg Total": round(d[d.home == team]["total"].mean(), 1) if (d.home == team).any() else np.nan,
-                        "Away Avg Total": round(d[d.away == team]["total"].mean(), 1) if (d.away == team).any() else np.nan,
+                        "Avg Pts Allowed": a_["mean"], "Pts Allowed Std": a_["std"],
+                        "Home Avg Total": round(d[d.home == team]["home_score"].mean(), 1) if (d.home == team).any() else np.nan,
+                        "Away Avg Total": round(d[d.away == team]["away_score"].mean(), 1) if (d.away == team).any() else np.nan,
                         "OT Games": int((d.overtime > 0).sum()),
-                        "Totals (chronological)": ", ".join(f"{r.date[5:]} vs {r.away if r.home == team else r.home} {r.total}" for r in d.itertuples())})
-    team_totals = pd.DataFrame(tt_rows).sort_values("Avg Combined Total", ascending=False).reset_index(drop=True)
+                        "Totals (chronological)": ", ".join(f"{r.date[5:]} vs {r.away if r.home == team else r.home} {r.home_score if r.home == team else r.away_score}" for r in d.itertuples())})
+    team_totals = pd.DataFrame(tt_rows).sort_values("Avg Team Total", ascending=False).reset_index(drop=True)
 
     # ---------------- League / daily summary
     daily = games.groupby("date").agg(Games=("game_id", "size"), Avg_Total=("total", "mean"), Min_Total=("total", "min"),
@@ -747,7 +747,7 @@ def fetch_upcoming():
 def build_upcoming(day, up, tabs, games, active=None):
     active = active or list(CATS)
     players, tt, log = tabs["players"], tabs["team_totals"].set_index("Team"), tabs.get("_log_full", tabs["log"])
-    lg_allowed = tt["Avg Pts Allowed"].mean(); lg_total = games["total"].mean() if len(games) else np.nan
+    lg_allowed = tt["Avg Pts Allowed"].mean(); lg_total = (games.home_score.mean() + games.away_score.mean()) / 2 if len(games) else np.nan      # league average points per TEAM per game
     played_full = log[log.Played == True]
     log_win = tabs.get("_log_win", log)
     played = log_win[log_win.Played == True]          # player history inside each team's key-player window
@@ -804,7 +804,7 @@ def build_upcoming(day, up, tabs, games, active=None):
         if opp in tt.index:
             pa = tt.loc[opp, "Avg Pts Allowed"]; d = pa - lg_allowed
             tag = "BOOST" if d >= 4 else ("RISK" if d <= -4 else "Neutral")
-            f.append(f"{tag}: {opp} allows {pa:.1f} ppg ({d:+.1f} vs league); {opp} games avg total {tt.loc[opp, 'Avg Combined Total']:.0f}")
+            f.append(f"{tag}: {opp} allows {pa:.1f} ppg ({d:+.1f} vs league); {opp} scores {tt.loc[opp, 'Avg Team Total']:.1f} ppg")
         ko, kq, _, _ = absences(g, team)
         if ko: f.append("RISK/REDISTRIBUTION: out — " + ", ".join(f"{i['name']} ({mpg.get(i['id'], 0):.0f} mpg, {i['why']})" for i in ko))
         if kq: f.append("WATCH: " + ", ".join(f"{i['name']} {i['status']} ({i['why']})" for i in kq))
@@ -822,11 +822,11 @@ def build_upcoming(day, up, tabs, games, active=None):
         return f"Neutral ({txt})"
 
     day_lbl = day.strftime("%a %m/%d")
-    GAME_HEADER = ["Day", "Tip (CT)", "Away", "Home", "Away Rec", "Home Rec", "Spread", "O/U", "Away Avg Total", "Home Avg Total", "League Avg Total", "Defense Matchup (both teams)", "Data Notes (key-player resets / rematches)", "Away Factors", "Home Factors"]
+    GAME_HEADER = ["Day", "Tip (CT)", "Away", "Home", "Away Rec", "Home Rec", "Spread", "O/U", "Away Avg Pts", "Home Avg Pts", "League Avg Pts/Team", "Defense Matchup (both teams)", "Data Notes (key-player resets / rematches)", "Away Factors", "Home Factors"]
     grows = []
     for g in up:
-        at = tt.loc[g["away"], "Avg Combined Total"] if g["away"] in tt.index else ""
-        ht = tt.loc[g["home"], "Avg Combined Total"] if g["home"] in tt.index else ""
+        at = tt.loc[g["away"], "Avg Team Total"] if g["away"] in tt.index else ""
+        ht = tt.loc[g["home"], "Avg Team Total"] if g["home"] in tt.index else ""
         dn = " | ".join(x for x in (data_note(g["away"], g["home"], g), data_note(g["home"], g["away"], g)) if x)
         grows.append([day_lbl, g["tip"], g["away"], g["home"], g["away_rec"], g["home_rec"], g["spread"], g["ou"], at, ht, round(lg_total, 1),
                       defense_matchup(g["away"], g["home"]), dn, team_factors(g, g["away"], g["home"], False), team_factors(g, g["home"], g["away"], True)])
@@ -921,7 +921,7 @@ README = [
     ["", ""],
     ["Tab", "What it contains"],
     ["Upcoming slate", ""],
-    ["Upcoming Games", "That day's slate (or the next day with games): tip times, records, spread and over/under, each team's average combined total, team-level factors (rest / back-to-back, home-road, opponent defense and pace, injuries), then every player-category consistency score of 78 or higher on each team (" + CAT_TXT + ", categories still in play), with that category's average, floor/ceiling, all category scores and BOOST/RISK/Notes specific to the category (vs this opponent, home/away, back-to-back, hot/cold, minutes trend, missing teammates, opponent's defense in that category). Also a Defense Matchup column flagging games where both defenses are weak (over lean) or strong (under lean)."],
+    ["Upcoming Games", "That day's slate (or the next day with games): tip times, records, spread and over/under, each team's own average points per game (and the league average per team), team-level factors (rest / back-to-back, home-road, opponent defense and pace, injuries), then every player-category consistency score of 78 or higher on each team (" + CAT_TXT + ", categories still in play), with that category's average, floor/ceiling, all category scores and BOOST/RISK/Notes specific to the category (vs this opponent, home/away, back-to-back, hot/cold, minutes trend, missing teammates, opponent's defense in that category). Also a Defense Matchup column flagging games where both defenses are weak (over lean) or strong (under lean)."],
     ["Upcoming Players", "Every player on each team (for the games on the Upcoming Games tab) with a consistency score of 78 or higher in a category in play, one row per player-category, highest score first (a player with PTS 85 and REB 83 gets two rows; on an exact tie the player not already listed goes first). A team with no score of 78+ gets a single line reading 'No valid players' with N/A in the data columns. Rows are color-banded by game day (Day column); there is no green highlight on this tab because every listed row already clears the bar. "
                          "How to read: Consistency = 100 − 100×(std/mean) of the player's per-game totals in that category (100 = identical every night; threes count makes, not makes per attempt). "
                          "% Within = share of games within ±20% of the player's average. P10 / P90 = 10th / 90th percentile game (80% of games fall between them). "
@@ -934,7 +934,7 @@ README = [
     ["With-Without Teammate", "Player scoring/minutes in games a key teammate (15+ MPG) played vs. games that teammate missed. Only pairs with at least one game in each state appear."],
     ["Splits", "Home/Away, Starter/Bench, Rest (B2B / 1 day / 2+), Win/Loss and Game Script splits per player with difference vs. season average."],
     ["Games", "Every game: teams, scores, combined total, z-score of the total vs. league average, margin, OT, winner, top scorers, starters, who was out, rest days."],
-    ["Team Totals", "Per team: average/median/std/CV of combined totals in its games, consistency score, highest/lowest, points scored/allowed and their std devs, home vs away totals."],
+    ["Team Totals", "Per team: average/median/std/CV of the team's OWN points per game, consistency score, highest/lowest, points allowed and its std dev, home vs away points, and the team's score in every game."],
     ["Daily Totals", "Per date: games, average/lowest/highest combined total."],
     ["League Totals", "League-wide combined-total distribution and consistency."],
     ["", ""],

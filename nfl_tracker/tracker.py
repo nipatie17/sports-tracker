@@ -706,20 +706,20 @@ def build_tables(games, pg, tg_, rs):
         dw = d[d.game_id.isin(WINDOWS[team]["game_ids"])] if team in WINDOWS else d   # own offense from the active window only
         own = np.array([r.team_stats.get(team, {}) for r in dw.itertuples()])
         ownpts = np.where(d.home == team, d.home_score, d.away_score); opppts = np.where(d.home == team, d.away_score, d.home_score)
-        c = cblock(d.total)
+        c = cblock(pd.Series(ownpts))      # the team's OWN points per game (not both teams combined)
         pf, pa = cblock([x.get("pass_yds", np.nan) for x in own]), cblock([x.get("pass_yds", np.nan) for x in oth])
         rf, ra = cblock([x.get("rush_yds", np.nan) for x in own]), cblock([x.get("rush_yds", np.nan) for x in oth])
         trows.append({"Team": team, "GP": len(d), "W": int((ownpts > opppts).sum()), "L": int((ownpts < opppts).sum()), "Offense Games Used": len(dw), "Data Note": team_note(team),
-                      "Avg Combined Total": c["mean"], "Total Std": c["std"], "Lowest Total": c["min"], "Highest Total": c["max"],
-                      "Pts Scored/G": r1(ownpts.mean()), "Pts Allowed/G": r1(opppts.mean()),
+                      "Avg Team Total": c["mean"], "Total Std": c["std"], "Lowest Total": c["min"], "Highest Total": c["max"],
+                      "Pts Allowed/G": r1(opppts.mean()),
                       "Pass Yds/G": pf["mean"], "Pass Yds Std": pf["std"], "Rush Yds/G": rf["mean"], "Rush Yds Std": rf["std"],
                       "Pass Yds Allowed/G": pa["mean"], "Pass Allowed Std": pa["std"], "Rush Yds Allowed/G": ra["mean"], "Rush Allowed Std": ra["std"],
-                      "Home Avg Total": r1(d[d.home == team].total.mean()), "Away Avg Total": r1(d[d.away == team].total.mean()),
-                      "Totals (chronological)": ", ".join(f"W{r.week} vs {o} {r.total}" for r, o in zip(d.itertuples(), oppn))})
+                      "Home Avg Total": r1(d[d.home == team].home_score.mean()), "Away Avg Total": r1(d[d.away == team].away_score.mean()),
+                      "Totals (chronological)": ", ".join(f"W{r.week} vs {o} {r.home_score if r.home == team else r.away_score}" for r, o in zip(d.itertuples(), oppn))})
     team_tbl = pd.DataFrame(trows)
     lg_pa, lg_ra = team_tbl["Pass Yds Allowed/G"].mean(), team_tbl["Rush Yds Allowed/G"].mean()
     team_tbl["Pass D vs League (yds)"] = (team_tbl["Pass Yds Allowed/G"] - lg_pa).round(1); team_tbl["Rush D vs League (yds)"] = (team_tbl["Rush Yds Allowed/G"] - lg_ra).round(1)
-    team_tbl = team_tbl.sort_values("Avg Combined Total", ascending=False).reset_index(drop=True)
+    team_tbl = team_tbl.sort_values("Avg Team Total", ascending=False).reset_index(drop=True)
 
     weekly = games.groupby("week").agg(Games=("game_id", "size"), Avg_Total=("total", "mean"), Lowest=("total", "min"), Highest=("total", "max"),
                                        Std=("total", "std"), OT=("overtime", lambda s: int((s > 0).sum()))).reset_index()
@@ -845,7 +845,7 @@ def pick_rows(cand, score_col, tie_cols, n=None):
 def build_upcoming(up, tabs, games, pg):
     P, R, C, K = tabs["passing"], tabs["rushing"], tabs["receiving"], tabs.get("combo", pd.DataFrame())
     vs_opp, ww, teams = tabs["vs_opp"], tabs["with_without"], tabs["teams"].set_index("Team")
-    lg_pa, lg_ra, lg_total = teams["Pass Yds Allowed/G"].mean(), teams["Rush Yds Allowed/G"].mean(), games["total"].mean()
+    lg_pa, lg_ra, lg_total = teams["Pass Yds Allowed/G"].mean(), teams["Rush Yds Allowed/G"].mean(), (games.home_score.mean() + games.away_score.mean()) / 2   # lg_total = league average points per TEAM per game
     lg_pts_allowed = teams["Pts Allowed/G"].mean()
 
     def defense_matchup(a, h, thr=3.0):
@@ -931,12 +931,12 @@ def build_upcoming(up, tabs, games, pg):
         if odef: f.append("BOOST: opponent defense missing " + ", ".join(f"{i['name']} ({i['pos']})" for i in odef[:6]))
         return " | ".join(f)
 
-    GAME_HEADER = ["Day", "Week", "Kickoff (CT)", "Away", "Home", "Away Rec", "Home Rec", "Spread", "O/U", "Away Avg Total", "Home Avg Total", "League Avg Total", "Defense Matchup (both teams)", "Data Notes (key-player resets / rematches)", "Venue", "Away Factors", "Home Factors"]
+    GAME_HEADER = ["Day", "Week", "Kickoff (CT)", "Away", "Home", "Away Rec", "Home Rec", "Spread", "O/U", "Away Avg Pts", "Home Avg Pts", "League Avg Pts/Team", "Defense Matchup (both teams)", "Data Notes (key-player resets / rematches)", "Venue", "Away Factors", "Home Factors"]
     day_of = lambda g: g["date"].strftime("%a %m/%d")
     grows = []
     for g in up:
-        at = teams.loc[g["away"], "Avg Combined Total"] if g["away"] in teams.index else ""
-        ht = teams.loc[g["home"], "Avg Combined Total"] if g["home"] in teams.index else ""
+        at = teams.loc[g["away"], "Avg Team Total"] if g["away"] in teams.index else ""
+        ht = teams.loc[g["home"], "Avg Team Total"] if g["home"] in teams.index else ""
         dn = " | ".join(x for x in (data_note(g["away"], g["home"], g), data_note(g["home"], g["away"], g)) if x)
         grows.append([day_of(g), g["week"], g["kick"], g["away"], g["home"], g["away_rec"], g["home_rec"], g["spread"], g["ou"], at, ht, round(lg_total, 1), defense_matchup(g["away"], g["home"]), dn, g["venue"],
                       team_factors(g, g["away"], g["home"], False), team_factors(g, g["home"], g["away"], True)])
@@ -1036,7 +1036,7 @@ README = [
     [SHEET_TITLE, ""], ["Last updated", ""], ["Games tracked", ""], ["Players tracked", ""], ["Latest week / date", ""], ["", ""],
     ["Tab", "What it contains"],
     ["Upcoming slate", ""],
-    ["Upcoming Games", "Games in the next 8 days: kickoff, records, spread and over/under, each team's average combined total, venue/weather, team-level factors (rest / short week / bye, home-road, opponent pass & rush defense vs league, starting-QB status, injuries), then every player with a consistency score of 78 or higher per team across passing, rushing, receiving and combo with BOOST / RISK / Notes flags (history vs opponent, opponent defense in that category, home-road, short-week, indoor-outdoor, hot/cold trend, QB out, with-without absent teammates, injury status, weather). Includes a Defense Matchup column flagging games where both defenses are weak (over lean) or strong (under lean)."],
+    ["Upcoming Games", "Games in the next 8 days: kickoff, records, spread and over/under, each team's own average points per game (and the league average per team), venue/weather, team-level factors (rest / short week / bye, home-road, opponent pass & rush defense vs league, starting-QB status, injuries), then every player with a consistency score of 78 or higher per team across passing, rushing, receiving and combo with BOOST / RISK / Notes flags (history vs opponent, opponent defense in that category, home-road, short-week, indoor-outdoor, hot/cold trend, QB out, with-without absent teammates, injury status, weather). Includes a Defense Matchup column flagging games where both defenses are weak (over lean) or strong (under lean)."],
     ["Upcoming Players", "Every player on each team (for the games on the Upcoming Games tab) with a consistency score of 78 or higher in passing, rushing, receiving or combo (QBs: passing + rushing yards; everyone else: rushing + receiving yards), one row per player-category, highest score first (a QB can have a passing row, a rushing row and a combo row; on an exact tie the player not already listed goes first). A team with no score of 78+ gets a single line reading 'No valid players' with N/A in the data columns. Rows are color-banded by game day (Day column); there is no green highlight on this tab because every listed row already clears the bar. "
                          "How to read: % Within = share of games with yards within ±25% of the player's average. P10 / P90 = 10th / 90th percentile game (80% of games fall between them). "
                          "Realistic Floor / Ceiling = P10 / P90 shifted by Factor Adj, the average of the signed factor effects (vs opponent, opponent defense scaled to the player's share, home/away, short week, indoor/outdoor, last-3 form, missing teammates), each capped at ±25% of the player's average. "
@@ -1051,7 +1051,7 @@ README = [
     ["With-Without Teammate", "Yards and usage in games a key teammate (QB 10+ att, 7+ carries or 4+ targets per game) played vs. missed. Only pairs with at least one game in each state appear."],
     ["Splits", "Home/Away, Win/Loss, Rest (short week / normal / long), Game Script, Indoor/Outdoor and Primary-QB splits per player and category."],
     ["Games", "Every game: week, teams, scores, combined total and z-score, OT, team pass/rush/total yards, top passer/rusher/receiver each side, rest days, venue, weather."],
-    ["Teams", "Per team: combined-total average/std/high/low, points for/against, pass & rush yards per game (and std), pass & rush yards ALLOWED per game vs. league average (use to read matchups)."],
+    ["Teams", "Per team: the team's OWN points per game (average/std/high/low, home and away averages, every game's score), points against, pass & rush yards per game (and std), pass & rush yards ALLOWED per game vs. league average (use to read matchups)."],
     ["Weekly Totals", "Per week: games, average/lowest/highest combined total, std dev."], ["League Totals", "League-wide combined-total distribution and consistency."], ["", ""],
     ["Definitions", ""],
     ["Std / CV", "Sample standard deviation of game yards; CV = Std / Mean (comparable across volume levels)."],
