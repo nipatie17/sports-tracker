@@ -822,14 +822,23 @@ def build_upcoming(day, up, tabs, games, active=None):
         return f"Neutral ({txt})"
 
     day_lbl = day.strftime("%a %m/%d")
-    GAME_HEADER = ["Day", "Tip (CT)", "Away", "Home", "Away Rec", "Home Rec", "Spread", "O/U", "Away Avg Pts", "Home Avg Pts", "League Avg Pts/Team", "Defense Matchup (both teams)", "Data Notes (key-player resets / rematches)", "Away Factors", "Home Factors"]
+    GAME_HEADER = ["Day", "Tip (CT)", "Away", "Home", "Away Rec", "Home Rec", "Spread", "O/U", "Away Avg Pts", "Home Avg Pts", "League Avg Pts/Team", "Defense Matchup (both teams)", "Sum of Team Avgs vs O/U", "Data Notes (key-player resets / rematches)", "Away Factors", "Home Factors"]
+    def ou_compare(a, h, ou):
+        """Sum of the two teams' own average points vs the posted over/under (blank when any piece is missing)."""
+        try:
+            a, h, ou = float(a), float(h), float(ou)
+        except (TypeError, ValueError):
+            return ""
+        if a != a or h != h or ou != ou: return ""
+        d = round(a + h - ou, 1)
+        return f"{'OVER' if d > 0 else 'UNDER' if d < 0 else 'EVEN'} {d:+.1f} (sum {a + h:.1f} vs O/U {ou:g})"
     grows = []
     for g in up:
         at = tt.loc[g["away"], "Avg Team Total"] if g["away"] in tt.index else ""
         ht = tt.loc[g["home"], "Avg Team Total"] if g["home"] in tt.index else ""
         dn = " | ".join(x for x in (data_note(g["away"], g["home"], g), data_note(g["home"], g["away"], g)) if x)
         grows.append([day_lbl, g["tip"], g["away"], g["home"], g["away_rec"], g["home_rec"], g["spread"], g["ou"], at, ht, round(lg_total, 1),
-                      defense_matchup(g["away"], g["home"]), dn, team_factors(g, g["away"], g["home"], False), team_factors(g, g["home"], g["away"], True)])
+                      defense_matchup(g["away"], g["home"]), ou_compare(at, ht, g["ou"]), dn, team_factors(g, g["away"], g["home"], False), team_factors(g, g["home"], g["away"], True)])
     rows = []   # player rows: every (player, category) consistency score >= UPCOMING_MIN, or one "No valid players" line per team
     rel = lambda d, base, pct: (d >= pct * base, d <= -pct * base)
     team_avg_cat = played.groupby(["game_id", "Team"])[[c for c in CATS]].sum().reset_index().groupby("Team")[[c for c in CATS]].mean()   # team output per game (inside its window), for scaling team-level deltas to a player
@@ -944,6 +953,7 @@ README = [
     ["Consistency (0-100)", "100 − 100×CV, floored at 0, computed separately for each category (" + CAT_TXT + ") from per-game totals. PRA = points + rebounds + assists in the same game; PTS+REB, PTS+AST and AST+REB are the two-stat combos. 100 = identical every night; ~70 = typical starter; <50 = volatile. For threes it measures makes per game, not makes per attempt."],
     ["Best Category", "The category in which the player has their highest consistency score, among categories still in play where the player meets the volume minimum (" + ", ".join(f"{l} ≥{v[1]:g}" for l, v in CATS.items()) + " per game). The Upcoming Players tab lists every qualifying player-category score of 78+, so one player can have more than one row."],
     ["Category rule", "Every category stays in play all season (the earlier rule that dropped a category once no qualified player reached 80 consistency has been retired). Categories in play are listed on this Dashboard."],
+    ["Sum of Team Avgs vs O/U", "Upcoming: the two teams' own average points per game added together, compared with the posted over/under. OVER +x means the sum is x above the line, UNDER -x means x below. An alternate read to Defense Matchup; blank when no line is posted."],
     ["Defense Matchup", "Upcoming: OVER LEAN when both teams allow ≥4 ppg more than league average (two weak defenses); UNDER LEAN when both allow ≥4 ppg fewer (two strong defenses)."],
     ["% Within ±20%", "Share of games where the player scored within 20% of their own average."],
     ["Trend", "Slope of a straight line through the player's points by game number (positive = scoring is rising)."],

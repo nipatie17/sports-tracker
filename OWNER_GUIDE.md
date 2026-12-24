@@ -114,3 +114,8 @@ Claude Code will tell you before it changes a number, a threshold or a rule, and
 - **All categories stay in play:** the old rule that dropped a category for the season (it had dropped 3PM and AST) is retired. 3PM is also on the NBA Lines tab.
 - **College basketball:** its page (`cbb.html`) has been on since December 21, 2026, with tables only. It runs with no start date and no game minimum, so early-season numbers rest on small samples.
 - **Tie order:** rows that tie in a table now appear in the same order every run. This is fixed on purpose so that a re-run with no new games changes nothing.
+
+## Dec 24, 2026: Upcoming Games "Sum of Team Avgs vs O/U" column, nav order
+
+- Upcoming Games (all four leagues) has a new column next to Defense Matchup: the two teams' own average points added together, compared with the posted over/under. "OVER +4.0 (sum 231.5 vs O/U 227.5)" means the teams' averages add up 4.0 above the line. It is blank when no O/U is posted yet or a team has no average (this is common for college basketball, where ESPN often posts no line until game day).
+- The College Basketball button now sits right beside College Football; "Update now" stays on the right.

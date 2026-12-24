@@ -931,14 +931,23 @@ def build_upcoming(up, tabs, games, pg):
         if odef: f.append("BOOST: opponent defense missing " + ", ".join(f"{i['name']} ({i['pos']})" for i in odef[:6]))
         return " | ".join(f)
 
-    GAME_HEADER = ["Day", "Week", "Kickoff (CT)", "Away", "Home", "Away Rec", "Home Rec", "Spread", "O/U", "Away Avg Pts", "Home Avg Pts", "League Avg Pts/Team", "Defense Matchup (both teams)", "Data Notes (key-player resets / rematches)", "Venue", "Away Factors", "Home Factors"]
+    GAME_HEADER = ["Day", "Week", "Kickoff (CT)", "Away", "Home", "Away Rec", "Home Rec", "Spread", "O/U", "Away Avg Pts", "Home Avg Pts", "League Avg Pts/Team", "Defense Matchup (both teams)", "Sum of Team Avgs vs O/U", "Data Notes (key-player resets / rematches)", "Venue", "Away Factors", "Home Factors"]
     day_of = lambda g: g["date"].strftime("%a %m/%d")
+    def ou_compare(a, h, ou):
+        """Sum of the two teams' own average points vs the posted over/under (blank when any piece is missing)."""
+        try:
+            a, h, ou = float(a), float(h), float(ou)
+        except (TypeError, ValueError):
+            return ""
+        if a != a or h != h or ou != ou: return ""
+        d = round(a + h - ou, 1)
+        return f"{'OVER' if d > 0 else 'UNDER' if d < 0 else 'EVEN'} {d:+.1f} (sum {a + h:.1f} vs O/U {ou:g})"
     grows = []
     for g in up:
         at = teams.loc[g["away"], "Avg Team Total"] if g["away"] in teams.index else ""
         ht = teams.loc[g["home"], "Avg Team Total"] if g["home"] in teams.index else ""
         dn = " | ".join(x for x in (data_note(g["away"], g["home"], g), data_note(g["home"], g["away"], g)) if x)
-        grows.append([day_of(g), g["week"], g["kick"], g["away"], g["home"], g["away_rec"], g["home_rec"], g["spread"], g["ou"], at, ht, round(lg_total, 1), defense_matchup(g["away"], g["home"]), dn, g["venue"],
+        grows.append([day_of(g), g["week"], g["kick"], g["away"], g["home"], g["away_rec"], g["home_rec"], g["spread"], g["ou"], at, ht, round(lg_total, 1), defense_matchup(g["away"], g["home"]), ou_compare(at, ht, g["ou"]), dn, g["venue"],
                       team_factors(g, g["away"], g["home"], False), team_factors(g, g["home"], g["away"], True)])
     rows = []   # player rows
     thr = {"Passing": 150, "Rushing": 35, "Receiving": 35}
@@ -1056,6 +1065,7 @@ README = [
     ["Definitions", ""],
     ["Std / CV", "Sample standard deviation of game yards; CV = Std / Mean (comparable across volume levels)."],
     ["Consistency Score", "100 − 100×CV, floored at 0. Higher = steadier week to week. NFL yardage is noisier than NBA scoring: 60+ is very steady for a receiver."],
+    ["Sum of Team Avgs vs O/U", "Upcoming: the two teams' own average points per game added together, compared with the posted over/under. OVER +x means the sum is x above the line, UNDER -x means x below. An alternate read to Defense Matchup; blank when no line is posted."],
     ["Defense Matchup", "Upcoming: OVER LEAN when both teams allow ≥3 pts/g more than league average (two weak defenses); UNDER LEAN when both allow ≥3 pts/g fewer (two strong defenses); Mixed/Neutral otherwise."],
     ["Combo", "Combined yardage stat: passing + rushing yards for QBs, rushing + receiving yards for all other players. Shown as 'Combo (Pass+Rush)' or 'Combo (Rush+Rec)' on Upcoming Players. For the opponent-defense factor, the pass defense and rush defense are each weighted by how much of the player's combo comes that way."],
     ["% Within ±25%", "Share of games with yards within 25% of the player's own average."],
